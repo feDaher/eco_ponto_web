@@ -147,6 +147,12 @@ function toCollectorPoint(value: unknown): CollectorPoint | null {
     id: value.id,
     name: value.name,
     status: value.status,
+    ...(isString(value.hoursConfirmedAt) && {
+      hoursConfirmedAt: value.hoursConfirmedAt,
+    }),
+    ...(typeof value.isOutdated === 'boolean' && {
+      isOutdated: value.isOutdated,
+    }),
     categories: value.categoryApprovals.flatMap((item) => {
       const link = toLink(item);
       return link ? [link] : [];
