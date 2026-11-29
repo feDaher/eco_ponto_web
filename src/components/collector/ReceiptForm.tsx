@@ -6,17 +6,31 @@ import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/point/SectionCard';
 import { FIELD_CLASS, LABEL_CLASS } from '@/components/point/fieldStyles';
 import { COLLECTOR_SECTIONS } from '@/lib/routes';
-import {
-  collectorProfile,
-  receiptCategories,
-  receiptDestinations,
-} from '@/data/mockCollector';
+import { useAcceptedReceiptCategories } from '@/hooks/use-collector';
 
 const OPTION_CLASS =
   'flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-card p-3 text-sm text-slate-700 transition-colors hover:border-brand-medium has-checked:border-brand has-checked:bg-brand-light has-focus-visible:ring-2 has-focus-visible:ring-brand';
 
+const receiptDestinations = [
+  {
+    id: 'decharacterization',
+    label: 'Descaracterização',
+    description: 'Preparação para reciclagem',
+  },
+  {
+    id: 'reuse',
+    label: 'Reutilização',
+    description: 'Itens destinados ao reaproveitamento',
+  },
+];
+
 export function ReceiptForm() {
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const {
+    categories,
+    isLoading: isLoadingCategories,
+    isError: isCategoriesError,
+  } = useAcceptedReceiptCategories();
 
   function submitReceipt(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,7 +41,7 @@ export function ReceiptForm() {
     <SectionCard
       id={COLLECTOR_SECTIONS.receipt}
       title="Registrar recebimento de resíduo"
-      eyebrow={collectorProfile.terminal}
+      eyebrow="Recebimento no ponto"
       icon={ClipboardPlus}
     >
       <form
@@ -55,13 +69,36 @@ export function ReceiptForm() {
           <legend className="mb-1.5 text-sm font-medium text-slate-800">
             Categoria aceita pelo ponto
           </legend>
+
+          {isLoadingCategories && (
+            <p className="text-sm text-slate-500">
+              Carregando categorias aceitas...
+            </p>
+          )}
+
+          {isCategoriesError && (
+            <p role="alert" className="text-sm text-red-600">
+              Não foi possível carregar as categorias. Tente novamente mais
+              tarde.
+            </p>
+          )}
+
+          {!isLoadingCategories &&
+            !isCategoriesError &&
+            categories.length === 0 && (
+              <p className="text-sm text-slate-500">
+                Nenhuma categoria aprovada e disponível para recebimento.
+              </p>
+            )}
+
           <div className="grid gap-2 sm:grid-cols-2">
-            {receiptCategories.map((category, index) => (
+            {categories.map((category, index) => (
               <label key={category.id} className={OPTION_CLASS}>
                 <input
                   type="radio"
                   name="categoria"
                   value={category.id}
+                  required
                   defaultChecked={index === 0}
                   className="mt-0.5 accent-brand"
                 />
@@ -85,6 +122,7 @@ export function ReceiptForm() {
               className={FIELD_CLASS}
             />
           </label>
+
           <label className={LABEL_CLASS}>
             Quantidade de itens ou caixas
             <input
@@ -128,12 +166,12 @@ export function ReceiptForm() {
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" size="lg">
+          <Button type="submit" size="lg" disabled={categories.length === 0}>
             <Check aria-hidden="true" />
             Confirmar entrada
           </Button>
           <p className="text-xs text-slate-500">
-            Demonstração: o recebimento não será salvo.
+            Demonstração: o recebimento ainda não será salvo.
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { AuthProvider } from '@/context/AuthContext';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
+import { QueryProvider } from '@/providers/query-provider';
 import './globals.css';
 
 const geist = Geist({
@@ -28,12 +29,14 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="flex min-h-screen flex-col font-sans antialiased">
-        <AuthProvider>
-          <Header />
-          {/* Cada página controla a própria largura (seções full-width ou container) */}
-          <main className="flex-1">{children}</main>
-          <Footer />
-        </AuthProvider>
+        <QueryProvider>
+          <AuthProvider>
+            <Header />
+            {/* Cada página controla a própria largura (seções full-width ou container) */}
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </AuthProvider>
+        </QueryProvider>
       </body>
     </html>
   );

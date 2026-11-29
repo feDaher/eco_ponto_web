@@ -1,27 +1,47 @@
+'use client';
+
 import { Gauge, MapPinCheck, Scale, TrendingUp } from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
 import { collectorStats } from '@/data/mockCollector';
+import { useCollectorStats } from '@/hooks/use-collector';
+import { formatGrowth } from '@/lib/collector-stats';
 
-const kg = new Intl.NumberFormat('pt-BR');
+const kg = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const dateTime = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 export function CollectorStats() {
-  const { monthlyKg, monthlyGrowth, storedKg, capacityKg, lastCheckIn } =
-    collectorStats;
+  // TODO: storedKg/capacityKg seguem no mock (task de capacidade)
+  const { storedKg, capacityKg } = collectorStats;
   const usage = Math.round((storedKg / capacityKg) * 100);
+  const { monthlyKg, monthlyGrowth, lastCheckIn, isLoading, isError } =
+    useCollectorStats();
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <StatCard label="Total recebido (mês)" icon={Scale}>
-        <div>
-          <p className="text-2xl font-extrabold tracking-tight text-slate-800">
-            {kg.format(monthlyKg)}{' '}
-            <span className="text-base font-semibold text-brand-muted">kg</span>
+        {isError ? (
+          <p role="alert" className="text-xs text-red-600">
+            Não foi possível carregar o total do mês.
           </p>
-          <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand">
-            <TrendingUp aria-hidden="true" className="size-3" />+{monthlyGrowth}
-            % vs. mês anterior
-          </p>
-        </div>
+        ) : (
+          <div>
+            <p className="text-2xl font-extrabold tracking-tight text-slate-800">
+              {isLoading ? '—' : kg.format(monthlyKg)}{' '}
+              <span className="text-base font-semibold text-brand-muted">
+                kg
+              </span>
+            </p>
+            <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand">
+              <TrendingUp aria-hidden="true" className="size-3" />
+              {isLoading ? '—' : formatGrowth(monthlyGrowth)} vs. mês anterior
+            </p>
+          </div>
+        )}
       </StatCard>
 
       <StatCard label="Capacidade central" icon={Gauge}>
@@ -60,7 +80,11 @@ export function CollectorStats() {
             Ativo e verificado
           </span>
           <p className="text-xs text-brand-muted">
-            Presença confirmada hoje às {lastCheckIn}
+            {isLoading
+              ? 'Carregando...'
+              : lastCheckIn
+                ? `Último recebimento em ${dateTime.format(new Date(lastCheckIn))}`
+                : 'Nenhum recebimento ainda'}
           </p>
         </div>
       </StatCard>
