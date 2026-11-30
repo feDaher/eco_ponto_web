@@ -1,18 +1,6 @@
-import type { Material, PendingPointDTO, PointRequest } from '@/types/api';
+import type { PendingPointDTO, PointRequest } from '@/types/api';
 
-const API_MATERIALS: Record<string, Material> = {
-  BATTERIES: 'pilhas',
-  ELECTRONICS: 'eletronicos',
-  CELL_PHONES: 'eletronicos',
-  COMPUTERS: 'eletronicos',
-  PRINTERS: 'eletronicos',
-  TELEVISIONS: 'eletronicos',
-  PLASTIC: 'plastico',
-  PAPER: 'papel',
-  METALS: 'metal',
-  GLASS: 'vidro',
-  COOKING_OIL: 'oleo',
-};
+import { toMaterials } from './pointMaterials';
 
 const WEEKDAY_SHORT: Record<string, string> = {
   MONDAY: 'Seg',
@@ -24,14 +12,7 @@ const WEEKDAY_SHORT: Record<string, string> = {
   SUNDAY: 'Dom',
 };
 
-function toMaterials(categories: string[]): Material[] {
-  const materials = categories
-    .map((code) => API_MATERIALS[code.trim().toUpperCase()])
-    .filter((material): material is Material => Boolean(material));
-  return [...new Set(materials)];
-}
-
-function toHours(hours: PendingPointDTO['hours']): string {
+export function toHours(hours: PendingPointDTO['hours']): string {
   return (hours ?? [])
     .filter((entry) => entry.isActive)
     .map(

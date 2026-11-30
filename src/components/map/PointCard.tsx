@@ -44,7 +44,7 @@ export function PointCard({
         <span>
           <span className="block font-bold text-slate-900">{point.name}</span>
           <span className="mt-0.5 block text-xs text-slate-500">
-            {point.address} - {point.neighborhood}
+            {[point.address, point.neighborhood].filter(Boolean).join(' - ')}
           </span>
         </span>
         {distance !== undefined && (

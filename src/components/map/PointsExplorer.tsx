@@ -13,7 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { boundsCenter, DEFAULT_CENTER, distanceKm } from '@/lib/geo';
 import { MATERIAL_IDS, MATERIALS } from '@/lib/materials';
-import { getPoints } from '@/services/api';
+import { searchPoints } from '@/services/api';
 import { FilterChip } from './FilterChip';
 import { PlaceSearch, type PlaceResult } from './PlaceSearch';
 import { PointCard } from './PointCard';
@@ -35,6 +35,7 @@ export function PointsExplorer() {
   const map = useMap(POINTS_MAP_ID);
 
   const [points, setPoints] = useState<CollectionPoint[]>([]);
+  const [truncated, setTruncated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [materials, setMaterials] = useState<Material[]>([]);
@@ -58,9 +59,12 @@ export function PointsExplorer() {
     const requestId = ++requestRef.current;
     setIsLoading(true);
     setLoadError(false);
-    getPoints({ bounds: bounds ?? undefined, materials: mats })
+    searchPoints({ bounds: bounds ?? undefined, materials: mats })
       .then((result) => {
-        if (requestId === requestRef.current) setPoints(result);
+        if (requestId === requestRef.current) {
+          setPoints(result.points);
+          setTruncated(result.truncated);
+        }
       })
       .catch(() => {
         if (requestId === requestRef.current) setLoadError(true);
@@ -71,9 +75,12 @@ export function PointsExplorer() {
   }
 
   useEffect(() => {
-    getPoints()
+    searchPoints()
       .then((result) => {
-        if (requestRef.current === 0) setPoints(result);
+        if (requestRef.current === 0) {
+          setPoints(result.points);
+          setTruncated(result.truncated);
+        }
       })
       .catch(() => {
         if (requestRef.current === 0) setLoadError(true);
@@ -267,6 +274,11 @@ export function PointsExplorer() {
             </div>
           )}
 
+          {truncated && !isLoading && !loadError && (
+            <p>
+              Busca limitada a 500 resultados. Aproxime o mapa para refinar.
+            </p>
+          )}
           {isLoading && points.length === 0 ? (
             <ul className="space-y-3">
               {[0, 1, 2].map((i) => (

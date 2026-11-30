@@ -30,7 +30,11 @@ export function isInBounds({ lat, lng }: LatLng, bounds: MapBounds) {
 }
 
 export function boundsCenter(b: MapBounds): LatLng {
-  return { lat: (b.north + b.south) / 2, lng: (b.east + b.west) / 2 };
+  const east = b.east < b.west ? b.east + 360 : b.east;
+  return {
+    lat: (b.north + b.south) / 2,
+    lng: (((east + b.west) / 2 + 540) % 360) - 180,
+  };
 }
 
 export function getDirectionsUrl({ lat, lng }: LatLng) {

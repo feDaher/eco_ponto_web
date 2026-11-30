@@ -200,6 +200,7 @@ const dayFormat = new Intl.DateTimeFormat('en-CA', {
 function toPublicReview(value: unknown): Review | null {
   if (
     !isRecord(value) ||
+    value.isHidden === true ||
     typeof value.id !== 'string' ||
     typeof value.rating !== 'number' ||
     !Number.isInteger(value.rating) ||
@@ -248,9 +249,9 @@ export async function listPointReviews(pointId: string): Promise<Review[]> {
       })
     );
 
-    const total = Number(response.headers.get('X-Total-Count'));
+    const total = Number(response.headers.get('X-Total-Count') ?? NaN);
     const done = Number.isFinite(total)
-      ? reviews.length >= total
+      ? page * PAGE_LIMIT + body.length >= total
       : body.length < PAGE_LIMIT;
     if (done || body.length === 0) break;
   }

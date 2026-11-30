@@ -57,7 +57,11 @@ export function PointHeader({ point }: PointHeaderProps) {
               isOpen ? 'animate-pulse bg-brand' : 'bg-slate-400'
             )}
           />
-          {isOpen ? 'Aberto agora' : 'Fechado agora'}
+          {isOpen
+            ? 'Aberto agora'
+            : point.schedule.length
+              ? 'Fechado agora'
+              : 'Horários não informados'}
         </p>
 
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">
@@ -68,7 +72,9 @@ export function PointHeader({ point }: PointHeaderProps) {
         <div className="flex flex-col gap-2 text-sm text-slate-600 md:flex-row md:items-center md:gap-6">
           <p className="flex items-start gap-2">
             <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            {point.address} - {point.neighborhood}, {point.city}
+            {[point.address, point.neighborhood, point.city]
+              .filter(Boolean)
+              .join(', ')}
           </p>
           {reviews.length > 0 && (
             <p className="flex items-center gap-1.5">

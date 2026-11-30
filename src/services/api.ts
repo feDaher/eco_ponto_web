@@ -1,13 +1,122 @@
-import { mockPointDetails } from '@/data/mockPointDetails';
-import { mockPoints } from '@/data/mockPoints';
-import { isInBounds } from '@/lib/geo';
+import { z } from 'zod';
+import { boundsCenter, distanceKm, isInBounds } from '@/lib/geo';
+import { toHours } from '@/lib/moderationAdapter';
+import { toMaterials, toWasteTypes } from '@/lib/pointMaterials';
 import { daysSince, isOutdated } from '@/lib/points';
 import type {
   CollectionPoint,
   OutdatedPoint,
   PointDetails,
   PointFilters,
+  Weekday,
 } from '@/types/api';
+
+const weekdays = [
+  'SUNDAY',
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+] as const;
+const hourSchema = z.object({
+  weekday: z.enum(weekdays),
+  openTime: z.string(),
+  closeTime: z.string(),
+  isActive: z.boolean(),
+});
+const coordinate = z
+  .union([z.number(), z.string().trim().min(1)])
+  .pipe(z.coerce.number());
+const pointSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  city: z.string(),
+  address: z.string(),
+  latitude: coordinate.pipe(z.number().min(-90).max(90)),
+  longitude: coordinate.pipe(z.number().min(-180).max(180)),
+  status: z.literal('APPROVED'),
+  wasteCategories: z.array(z.string()),
+  hours: z.array(hourSchema),
+  description: z.string().nullish(),
+  whatsappContact: z.string().nullish(),
+  updatedAt: z.iso.datetime(),
+  cooperative: z
+    .object({
+      cooperativeName: z.string(),
+      neighborhood: z.string(),
+      postalCode: z.string(),
+    })
+    .nullish(),
+});
+type PublicPoint = z.infer<typeof pointSchema>;
+
+export class PointApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, schema: z.ZodType<T>) {
+  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '');
+  if (!base)
+    throw new PointApiError('API não configurada (NEXT_PUBLIC_API_URL).');
+  let response: Response;
+  try {
+    response = await fetch(base + path, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new PointApiError(
+      'Não foi possível conectar à API de pontos de coleta.'
+    );
+  }
+  if (!response.ok)
+    throw new PointApiError(
+      'Não foi possível consultar os pontos de coleta.',
+      response.status
+    );
+  const parsed = schema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success)
+    throw new PointApiError(
+      'Resposta inesperada da API de pontos de coleta.',
+      response.status
+    );
+  return { data: parsed.data, headers: response.headers };
+}
+
+function toCard(point: PublicPoint): CollectionPoint {
+  return {
+    id: point.id,
+    slug: point.id,
+    name: point.name,
+    address: point.address,
+    city: point.city,
+    neighborhood: point.cooperative?.neighborhood ?? '',
+    cep: point.cooperative?.postalCode ?? '',
+    lat: point.latitude,
+    lng: point.longitude,
+    status: 'approved',
+    materials: toMaterials(point.wasteCategories),
+    hours: toHours(point.hours) || 'Horários não informados',
+  };
+}
+
+function schedule(hours: PublicPoint['hours']) {
+  return hours
+    .filter((hour) => hour.isActive)
+    .map((hour) => ({
+      weekdays: [weekdays.indexOf(hour.weekday) as Weekday],
+      opens: hour.openTime,
+      closes: hour.closeTime,
+    }));
+}
 
 function normalize(text: string) {
   return text
@@ -16,61 +125,97 @@ function normalize(text: string) {
     .toLowerCase();
 }
 
-export async function getPoints({
-  bounds,
-  materials = [],
-  query = '',
-}: PointFilters = {}): Promise<CollectionPoint[]> {
-  const q = normalize(query.trim());
-
-  return mockPoints.filter(
-    (point) =>
-      point.status === 'approved' &&
-      (!bounds || isInBounds(point, bounds)) &&
-      (materials.length === 0 ||
-        materials.some((m) => point.materials.includes(m))) &&
-      (!q ||
-        normalize(
-          `${point.name} ${point.address} ${point.neighborhood}`
-        ).includes(q))
-  );
+async function list({ bounds, materials = [], city }: PointFilters) {
+  const params = new URLSearchParams({ limit: '500' });
+  if (city?.trim()) params.set('city', city.trim());
+  if (materials.length)
+    params.set('wasteType', toWasteTypes(materials).join(','));
+  if (bounds) {
+    const center = boundsCenter(bounds);
+    const radius = Math.max(
+      ...[bounds.north, bounds.south].map((lat) =>
+        distanceKm(center, { lat, lng: bounds.east })
+      )
+    );
+    params.set('latitude', center.lat.toFixed(7));
+    params.set('longitude', center.lng.toFixed(7));
+    // On a wider map, keep distance ordering without cutting off results at the API's 100 km limit.
+    if (radius <= 100)
+      params.set(
+        'radius',
+        (Math.max(1, Math.ceil(radius * 1000)) / 1000).toFixed(3)
+      );
+  }
+  return request('/collection-points?' + params, z.array(pointSchema));
 }
 
-export async function getPointBySlug(
-  slug: string
-): Promise<PointDetails | null> {
-  const point = mockPoints.find(
-    (p) => p.slug === slug && p.status === 'approved'
+export async function searchPoints(filters: PointFilters = {}) {
+  const { data, headers } = await list(filters);
+  const query = normalize(filters.query?.trim() ?? '');
+  const points = data
+    .map(toCard)
+    .filter(
+      (point) =>
+        (!filters.bounds || isInBounds(point, filters.bounds)) &&
+        (!query ||
+          normalize(
+            [point.name, point.address, point.neighborhood, point.city].join(
+              ' '
+            )
+          ).includes(query))
+    );
+  const total = Number(headers.get('X-Total-Count') ?? data.length);
+  return { points, truncated: Number.isFinite(total) && total > data.length };
+}
+
+export async function getPoints(filters: PointFilters = {}) {
+  return (await searchPoints(filters)).points;
+}
+
+export async function getPointById(id: string): Promise<PointDetails | null> {
+  const path = '/collection-points/' + encodeURIComponent(id);
+  let point: PublicPoint;
+  try {
+    point = (await request(path, pointSchema)).data;
+  } catch (error) {
+    if (error instanceof PointApiError && error.status === 404) return null;
+    throw error;
+  }
+  const { data: hours } = await request(
+    path + '/operating-hours',
+    z.array(hourSchema)
   );
-  const details = point && mockPointDetails[point.id];
-
-  if (!point || !details) return null;
-
-  return { ...point, ...details };
+  return {
+    ...toCard(point),
+    description: point.description ?? '',
+    responsible: point.cooperative?.cooperativeName ?? '',
+    verification: { updatedAt: point.updatedAt.slice(0, 10) },
+    whatsapp: point.whatsappContact
+      ? { authorized: true, phone: point.whatsappContact.replace(/\D/g, '') }
+      : undefined,
+    schedule: schedule(hours),
+    closedOnHolidays: false,
+    acceptedItems: [],
+    rules: [],
+    reviews: [],
+  };
 }
 
 export async function getOutdatedPoints(
   now = Date.now()
 ): Promise<OutdatedPoint[]> {
-  return mockPoints.flatMap((point) => {
-    const details =
-      point.status === 'approved' ? mockPointDetails[point.id] : undefined;
-    if (!details || !isOutdated(details.verification.updatedAt, now)) {
-      return [];
-    }
-
-    return [
-      {
-        id: point.id,
-        slug: point.slug,
-        name: point.name,
-        address: point.address,
-        neighborhood: point.neighborhood,
-        materials: point.materials,
-        schedule: details.schedule,
-        updatedAt: details.verification.updatedAt,
-        days: daysSince(details.verification.updatedAt, now),
-      },
-    ];
+  const { data } = await list({});
+  return data.flatMap((point) => {
+    const updatedAt = point.updatedAt.slice(0, 10);
+    return isOutdated(updatedAt, now)
+      ? [
+          {
+            ...toCard(point),
+            schedule: schedule(point.hours),
+            updatedAt,
+            days: daysSince(updatedAt, now),
+          },
+        ]
+      : [];
   });
 }
