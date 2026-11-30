@@ -15,7 +15,11 @@ export const ROUTES = {
   adminUsers: '/admin/users',
   adminCategories: '/admin/categories',
   adminAudit: '/admin/audit',
+  adminReviews: '/admin/reviews',
+  adminReports: '/admin/reports',
   collector: '/collector',
+  collectorMaterials: '/collector/materials',
+  collectorSettings: '/collector/settings',
   point: (slug: string) => `/points/${slug}`,
 } as const;
 

@@ -1,44 +1,185 @@
 'use client';
 
-import { Gauge, MapPinCheck, Scale, TrendingUp } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Gauge,
+  MapPinCheck,
+  Scale,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
+import { useAuth } from '@/context/AuthContext';
 import { collectorStats } from '@/data/mockCollector';
-import { useCollectorStats } from '@/hooks/use-collector';
-import { formatGrowth } from '@/lib/collector-stats';
+import { cn } from '@/lib/utils';
+import { DisposalApiError, listReceivedDisposals } from '@/services/disposals';
+import { ReportApiError, getSummary } from '@/services/reports';
+import type { PointStatus } from '@/types/api';
+import type { ReportFiltersState } from '@/types/reports';
+import { useCollector } from './collectorContext';
 
 const kg = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-const dateTime = new Intl.DateTimeFormat('pt-BR', {
+const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+const dateFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+const dateTimeFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
   day: '2-digit',
   month: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
 });
 
+const isoDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+});
+
+type MonthlyState =
+  | { pointId: string; status: 'error'; message: string }
+  | {
+      pointId: string;
+      status: 'ready';
+      weightKg: number;
+      variationPercent: number | null;
+      lastReceivedAt: string | null;
+    };
+
+function currentMonth(): ReportFiltersState {
+  const today = isoDate.format(new Date());
+  return { from: `${today.slice(0, 7)}-01`, to: today };
+}
+
+const MAP_STATUS: Record<
+  PointStatus,
+  { label: string; badge: string; dot: string; hint: string }
+> = {
+  approved: {
+    label: 'Ativo e verificado',
+    badge: 'bg-brand-light text-brand-dark',
+    dot: 'bg-brand',
+    hint: 'Visível para os cidadãos no mapa.',
+  },
+  pending: {
+    label: 'Em análise',
+    badge:
+      'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+    dot: 'bg-amber-500',
+    hint: 'Oculto no mapa até a aprovação.',
+  },
+  rejected: {
+    label: 'Cadastro reprovado',
+    badge: 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300',
+    dot: 'bg-red-500',
+    hint: 'Revise os dados do ponto e envie de novo.',
+  },
+  removed: {
+    label: 'Inativo no mapa',
+    badge: 'bg-slate-100 text-slate-700',
+    dot: 'bg-slate-400',
+    hint: 'O ponto não aparece para os cidadãos.',
+  },
+};
+
 export function CollectorStats() {
-  // TODO: storedKg/capacityKg seguem no mock (task de capacidade)
+  const { token, logout } = useAuth();
+  const { selectedPoint: point } = useCollector();
   const { storedKg, capacityKg } = collectorStats;
+  const pointId = point?.id ?? null;
+  const [monthlyState, setMonthlyState] = useState<MonthlyState | null>(null);
+
+  useEffect(() => {
+    if (!token || !pointId) return;
+    let active = true;
+
+    Promise.all([
+      getSummary(token, currentMonth()),
+      listReceivedDisposals(token, {
+        collectionPointId: pointId,
+        page: 1,
+        pageSize: 1,
+      }),
+    ])
+      .then(([summary, last]) => {
+        if (!active) return;
+        setMonthlyState({
+          pointId,
+          status: 'ready',
+          weightKg: summary.totals.weightKg,
+          variationPercent: summary.comparison.variationPercent,
+          lastReceivedAt: last.items[0]?.disposedAt ?? null,
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const known =
+          cause instanceof ReportApiError || cause instanceof DisposalApiError;
+        if (known && cause.status === 401) logout();
+        setMonthlyState({
+          pointId,
+          status: 'error',
+          message: known
+            ? cause.message
+            : 'Não foi possível carregar o total do mês.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token, pointId, logout]);
+
+  const monthly = monthlyState?.pointId === pointId ? monthlyState : null;
   const usage = Math.round((storedKg / capacityKg) * 100);
-  const { monthlyKg, monthlyGrowth, lastCheckIn, isLoading, isError } =
-    useCollectorStats();
+  const status = point ? MAP_STATUS[point.status] : null;
+
+  const hint = !point
+    ? 'Cadastre um ponto para aparecer no mapa.'
+    : point.isOutdated
+      ? 'Horários desatualizados: confirme os horários do ponto.'
+      : point.status === 'approved' && point.hoursConfirmedAt
+        ? `Horários confirmados em ${dateFormat.format(new Date(point.hoursConfirmedAt))}.`
+        : status?.hint;
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <StatCard label="Total recebido (mês)" icon={Scale}>
-        {isError ? (
-          <p role="alert" className="text-xs text-red-600">
-            Não foi possível carregar o total do mês.
+        {monthly?.status === 'error' ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {monthly.message}
+          </p>
+        ) : !monthly ? (
+          <p className="text-sm text-slate-500" aria-busy="true">
+            Carregando recebimentos…
           </p>
         ) : (
           <div>
             <p className="text-2xl font-extrabold tracking-tight text-slate-800">
-              {isLoading ? '—' : kg.format(monthlyKg)}{' '}
+              {kg.format(monthly.weightKg)}{' '}
               <span className="text-base font-semibold text-brand-muted">
                 kg
               </span>
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand">
-              <TrendingUp aria-hidden="true" className="size-3" />
-              {isLoading ? '—' : formatGrowth(monthlyGrowth)} vs. mês anterior
+              {monthly.variationPercent !== null &&
+              monthly.variationPercent < 0 ? (
+                <TrendingDown aria-hidden="true" className="size-3" />
+              ) : (
+                <TrendingUp aria-hidden="true" className="size-3" />
+              )}
+              {monthly.variationPercent === null
+                ? 'Sem base no período anterior'
+                : `${monthly.variationPercent > 0 ? '+' : ''}${percent.format(monthly.variationPercent)}% vs. período anterior`}
+            </p>
+            <p className="mt-1 text-xs text-brand-muted">
+              {monthly.lastReceivedAt
+                ? `Último recebimento em ${dateTimeFormat.format(new Date(monthly.lastReceivedAt))}`
+                : 'Nenhum recebimento ainda.'}
             </p>
           </div>
         )}
@@ -63,7 +204,7 @@ export function CollectorStats() {
             className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
           >
             <div
-              className="h-2 rounded-full bg-brand"
+              className="h-2 rounded-full bg-brand-solid"
               style={{ width: `${usage}%` }}
             />
           </div>
@@ -72,20 +213,22 @@ export function CollectorStats() {
 
       <StatCard label="Status no mapa" icon={MapPinCheck}>
         <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-light px-2.5 py-0.5 text-xs font-semibold text-brand-dark">
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold',
+              status?.badge ?? 'bg-slate-100 text-slate-700'
+            )}
+          >
             <span
               aria-hidden="true"
-              className="size-1.5 rounded-full bg-brand"
+              className={cn(
+                'size-1.5 rounded-full',
+                status?.dot ?? 'bg-slate-400'
+              )}
             />
-            Ativo e verificado
+            {status?.label ?? 'Sem ponto vinculado'}
           </span>
-          <p className="text-xs text-brand-muted">
-            {isLoading
-              ? 'Carregando...'
-              : lastCheckIn
-                ? `Último recebimento em ${dateTime.format(new Date(lastCheckIn))}`
-                : 'Nenhum recebimento ainda'}
-          </p>
+          <p className="text-xs text-brand-muted">{hint}</p>
         </div>
       </StatCard>
     </div>

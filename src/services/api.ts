@@ -44,7 +44,9 @@ export async function getPointBySlug(
   );
   const details = point && mockPointDetails[point.id];
 
-  return point && details ? { ...point, ...details } : null;
+  if (!point || !details) return null;
+
+  return { ...point, ...details };
 }
 
 export async function getOutdatedPoints(
