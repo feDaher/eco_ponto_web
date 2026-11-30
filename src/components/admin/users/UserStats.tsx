@@ -1,6 +1,5 @@
 import { Recycle, ShieldCheck, UserRound, UserX, Users } from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
-import { pluralize } from '@/lib/points';
 import type { ManagedUser } from '@/types/user';
 
 type UserStatsProps = {
@@ -11,18 +10,12 @@ export function UserStats({ users }: UserStatsProps) {
   const count = (predicate: (user: ManagedUser) => boolean) =>
     users.filter(predicate).length;
 
-  const pending = count((user) => user.status === 'pending');
-  const blocked = count((user) => user.status === 'blocked');
+  const blocked = count((user) => user.isBlocked);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
       <StatCard label="Total de usuários" icon={Users}>
-        <p className="text-3xl font-bold text-slate-900">
-          {users.length}
-          <span className="ml-1.5 text-sm font-medium text-slate-500">
-            {pluralize(pending, 'pendente', 'pendentes')}
-          </span>
-        </p>
+        <p className="text-3xl font-bold text-slate-900">{users.length}</p>
       </StatCard>
       <StatCard label="Cidadãos" icon={UserRound}>
         <p className="text-3xl font-bold text-slate-900">

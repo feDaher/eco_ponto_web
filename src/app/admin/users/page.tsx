@@ -1,11 +1,14 @@
+'use client';
+
+import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { UserManagement } from '@/components/admin/users/UserManagement';
 import { UserStats } from '@/components/admin/users/UserStats';
 import { SectionCard } from '@/components/point/SectionCard';
-import { getManagedUsers } from '@/services/users';
+import type { ManagedUser } from '@/types/user';
 
-export default async function AdminUsersPage() {
-  const users = await getManagedUsers();
+export default function AdminUsersPage() {
+  const [users, setUsers] = useState<ManagedUser[]>([]);
 
   return (
     <div className="space-y-6">
@@ -18,8 +21,8 @@ export default async function AdminUsersPage() {
           Gestão de usuários
         </h1>
         <p className="text-sm text-slate-600">
-          Consulte as contas de cidadãos, coletores e administradores do polo
-          regional Manhuaçu.
+          Consulte e administre as contas de cidadãos, coletores e
+          administradores.
         </p>
       </header>
 
@@ -28,10 +31,10 @@ export default async function AdminUsersPage() {
       <SectionCard
         id="users"
         title="Usuários cadastrados"
-        description="Filtre por perfil e situação, ordene a lista e exporte o resultado."
+        description="Filtre por perfil e situação, ordene a lista, altere perfis ou bloqueie acessos."
         icon={Users}
       >
-        <UserManagement users={users} />
+        <UserManagement onUsersChange={setUsers} />
       </SectionCard>
     </div>
   );
