@@ -15,9 +15,10 @@ export class UsersApiError extends Error {
 }
 
 const MESSAGES: Record<number, string> = {
-  400: 'Dados inválidos na solicitação de usuários. Verifique e tente novamente.',
+  400: 'Não foi possível aplicar: confira os dados. Você não pode bloquear nem mudar o perfil da própria conta.',
   401: 'Sua sessão expirou. Faça login novamente para continuar.',
   403: 'Seu perfil não tem permissão para gerenciar usuários.',
+  404: 'Usuário não encontrado. Atualize a lista.',
   429: 'Muitas requisições em pouco tempo. Aguarde alguns instantes e tente novamente.',
 };
 

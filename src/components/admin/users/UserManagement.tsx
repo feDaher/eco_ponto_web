@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Search, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { FIELD_CLASS } from '@/components/point/fieldStyles';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/context/AuthContext';
 import {
   DEFAULT_USER_FILTERS,
@@ -65,14 +66,18 @@ function initials(name: string) {
     .toUpperCase();
 }
 
+const SELF_HINT = 'Você não pode alterar a própria conta.';
+
 type UserManagementProps = {
   onUsersChange?: (users: ManagedUser[]) => void;
 };
 
 export function UserManagement({ onUsersChange }: UserManagementProps) {
-  const { token, logout } = useAuth();
+  const { token, user: currentUser, logout } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [filters, setFilters] = useState<UserFilters>(DEFAULT_USER_FILTERS);
   const [page, setPage] = useState(1);
@@ -106,32 +111,38 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
   );
 
   useEffect(() => {
+    if (!token) return;
     let active = true;
 
-    async function loadUsers() {
-      setLoading(true);
-      setErrorMessage(null);
-
-      try {
-        const list = await getManagedUsers(token ?? '');
+    getManagedUsers(token)
+      .then((list) => {
         if (!active) return;
         syncUsers(list);
-      } catch (error) {
+        setLoadError(null);
+      })
+      .catch((error: unknown) => {
         if (!active) return;
-        handleError(error, 'Não foi possível carregar os usuários.');
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadUsers();
+        if (error instanceof UsersApiError && error.status === 401) logout();
+        setLoadError(
+          error instanceof UsersApiError
+            ? error.message
+            : 'Não foi possível carregar os usuários.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
       active = false;
     };
-  }, [token, syncUsers, handleError]);
+  }, [token, syncUsers, logout, reloadKey]);
+
+  function reload() {
+    setLoading(true);
+    setLoadError(null);
+    setReloadKey((key) => key + 1);
+  }
 
   const filtered = useMemo(() => filterUsers(users, filters), [users, filters]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -142,6 +153,12 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
   );
   const hasActiveFilters =
     filters.query !== '' || filters.role !== 'all' || filters.status !== 'all';
+
+  function openAction(action: PendingAction) {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setPendingAction(action);
+  }
 
   function updateFilters(patch: Partial<UserFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -168,7 +185,7 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
   }
 
   async function confirmPendingAction() {
-    if (!pendingAction || submitting) return;
+    if (!pendingAction || submitting || !token) return;
 
     setSubmitting(true);
     setErrorMessage(null);
@@ -179,8 +196,8 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
 
       if (pendingAction.kind === 'toggle-block') {
         updated = pendingAction.user.isBlocked
-          ? await unblockManagedUser(token ?? '', pendingAction.user.id)
-          : await blockManagedUser(token ?? '', pendingAction.user.id);
+          ? await unblockManagedUser(token, pendingAction.user.id)
+          : await blockManagedUser(token, pendingAction.user.id);
 
         setStatusMessage(
           updated.isBlocked
@@ -189,7 +206,7 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
         );
       } else {
         updated = await updateManagedUserRole(
-          token ?? '',
+          token,
           pendingAction.user.id,
           pendingAction.nextRole
         );
@@ -313,13 +330,16 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
         </Button>
       </div>
 
-      {errorMessage && (
-        <p
+      {loadError && (
+        <div
           role="alert"
-          className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300"
         >
-          {errorMessage}
-        </p>
+          <p>{loadError}</p>
+          <Button variant="outline" size="sm" onClick={reload}>
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
       {statusMessage && (
@@ -332,45 +352,70 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
       )}
 
       {pendingAction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-user-action-title"
-          className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/60 dark:bg-amber-950/30"
+        <Modal
+          title={
+            pendingAction.kind === 'change-role'
+              ? 'Alterar perfil'
+              : pendingAction.user.isBlocked
+                ? 'Desbloquear usuário'
+                : 'Bloquear usuário'
+          }
+          subtitle={`${pendingAction.user.name} · ${pendingAction.user.email}`}
+          icon={
+            pendingAction.kind === 'toggle-block' &&
+            !pendingAction.user.isBlocked
+              ? ShieldAlert
+              : ShieldCheck
+          }
+          tone={
+            pendingAction.kind === 'toggle-block' &&
+            !pendingAction.user.isBlocked
+              ? 'danger'
+              : 'brand'
+          }
+          onClose={() => {
+            if (!submitting) setPendingAction(null);
+          }}
         >
-          <h2
-            id="confirm-user-action-title"
-            className="text-sm font-bold text-slate-900 dark:text-slate-100"
-          >
-            Confirmar ação administrativa
-          </h2>
-          <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-slate-700">
             {pendingAction.kind === 'toggle-block'
               ? pendingAction.user.isBlocked
-                ? `Deseja desbloquear o acesso de ${pendingAction.user.name} (${pendingAction.user.email})?`
-                : `Deseja bloquear o acesso de ${pendingAction.user.name} (${pendingAction.user.email})? Isso impedirá o login do usuário.`
-              : `Deseja alterar o perfil de ${pendingAction.user.name} (${pendingAction.user.email}) de ${ROLE_LABELS[pendingAction.user.role]} para ${ROLE_LABELS[pendingAction.nextRole]}?`}
+                ? 'O usuário volta a conseguir entrar na plataforma.'
+                : 'O usuário não conseguirá mais entrar na plataforma até ser desbloqueado.'
+              : `O perfil passa de ${ROLE_LABELS[pendingAction.user.role]} para ${ROLE_LABELS[pendingAction.nextRole]}. As permissões mudam no próximo acesso.`}
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={submitting}
-              onClick={() => void confirmPendingAction()}
-              className="cursor-pointer"
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300"
             >
-              {submitting ? 'Salvando...' : 'Confirmar'}
-            </Button>
+              {errorMessage}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               variant="outline"
               disabled={submitting}
               onClick={() => setPendingAction(null)}
-              className="cursor-pointer"
             >
               Cancelar
             </Button>
+            <Button
+              type="button"
+              variant={
+                pendingAction.kind === 'toggle-block' &&
+                !pendingAction.user.isBlocked
+                  ? 'destructive'
+                  : 'default'
+              }
+              disabled={submitting}
+              onClick={() => void confirmPendingAction()}
+            >
+              {submitting ? 'Salvando…' : 'Confirmar'}
+            </Button>
           </div>
-        </div>
+        </Modal>
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-100">
@@ -436,11 +481,14 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
                       <select
                         id={`role-${user.id}`}
                         value={user.role}
-                        disabled={submitting}
+                        disabled={submitting || user.id === currentUser?.id}
+                        title={
+                          user.id === currentUser?.id ? SELF_HINT : undefined
+                        }
                         onChange={(event) => {
                           const nextRole = event.target.value as UserRole;
                           if (nextRole !== user.role) {
-                            setPendingAction({
+                            openAction({
                               kind: 'change-role',
                               user,
                               nextRole,
@@ -478,11 +526,11 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={submitting}
-                      onClick={() =>
-                        setPendingAction({ kind: 'toggle-block', user })
+                      disabled={submitting || user.id === currentUser?.id}
+                      title={
+                        user.id === currentUser?.id ? SELF_HINT : undefined
                       }
-                      className="cursor-pointer"
+                      onClick={() => openAction({ kind: 'toggle-block', user })}
                     >
                       {user.isBlocked ? (
                         <>
@@ -500,7 +548,7 @@ export function UserManagement({ onUsersChange }: UserManagementProps) {
                 </tr>
               ))
             )}
-            {!loading && visible.length === 0 && (
+            {!loading && !loadError && visible.length === 0 && (
               <tr>
                 <td
                   colSpan={4}

@@ -1,15 +1,6 @@
-'use client';
-
-import { useState } from 'react';
-import { Users } from 'lucide-react';
-import { UserManagement } from '@/components/admin/users/UserManagement';
-import { UserStats } from '@/components/admin/users/UserStats';
-import { SectionCard } from '@/components/point/SectionCard';
-import type { ManagedUser } from '@/types/user';
+import { UsersPanel } from '@/components/admin/users/UsersPanel';
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<ManagedUser[]>([]);
-
   return (
     <div className="space-y-6">
       <header className="space-y-1">
@@ -26,16 +17,7 @@ export default function AdminUsersPage() {
         </p>
       </header>
 
-      <UserStats users={users} />
-
-      <SectionCard
-        id="users"
-        title="Usuários cadastrados"
-        description="Filtre por perfil e situação, ordene a lista, altere perfis ou bloqueie acessos."
-        icon={Users}
-      >
-        <UserManagement onUsersChange={setUsers} />
-      </SectionCard>
+      <UsersPanel />
     </div>
   );
 }
