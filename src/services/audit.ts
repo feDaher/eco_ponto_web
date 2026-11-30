@@ -1,6 +1,6 @@
-import { mockAuditLogs } from '@/data/mockAuditLogs';
-import { MAX_PERIOD_DAYS } from '@/lib/audit';
 import type { AuditLogsQuery, AuditLogsResponse } from '@/types/audit';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') ?? '';
 
 export class AuditApiError extends Error {
   readonly status: number;
@@ -12,56 +12,81 @@ export class AuditApiError extends Error {
   }
 }
 
-const MOCK_SETTINGS: {
-  delayMs: number;
-  forceError: 400 | 401 | 403 | 500 | null;
-} = {
-  delayMs: 50,
-  forceError: null,
-};
-
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 100;
-const DAY_MS = 86_400_000;
-
 export async function fetchAuditLogs(
+  token: string,
   query: AuditLogsQuery
 ): Promise<AuditLogsResponse> {
-  await new Promise((resolve) => setTimeout(resolve, MOCK_SETTINGS.delayMs));
-
-  if (MOCK_SETTINGS.forceError) {
-    throw new AuditApiError(MOCK_SETTINGS.forceError, 'Erro simulado no mock');
+  if (!API_URL) {
+    throw new AuditApiError(500, 'API não configurada.');
   }
 
-  const { action, userId, from, to, cursor } = query;
+  const params = new URLSearchParams();
 
-  if (from && to) {
-    const span = Date.parse(to) - Date.parse(from);
-    if (span < 0 || span > MAX_PERIOD_DAYS * DAY_MS) {
-      throw new AuditApiError(400, 'Período inválido');
-    }
+  params.set('limit', String(query.limit ?? 20));
+
+  if (query.action) params.set('action', query.action);
+  if (query.userId) params.set('userId', query.userId);
+  if (query.route) params.set('route', query.route);
+  if (query.from) params.set('from', query.from);
+  if (query.to) params.set('to', query.to);
+  if (query.cursor) params.set('cursor', query.cursor);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/admin/audit-logs?${params.toString()}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    throw new AuditApiError(500, 'Não foi possível conectar ao servidor.');
+  }
+  if (!response.ok) {
+    throw new AuditApiError(
+      response.status,
+      'Não foi possível carregar os registros de auditoria.'
+    );
   }
 
-  let list = mockAuditLogs;
-  if (action) list = list.filter((item) => item.action === action);
-  if (userId) list = list.filter((item) => item.user?.id === userId);
-  if (from) list = list.filter((item) => item.createdAt >= from);
-  if (to) list = list.filter((item) => item.createdAt <= to);
+  return (await response.json()) as AuditLogsResponse;
+}
+export type AuditUserOption = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  isBlocked: boolean;
+};
 
-  const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
-
-  let start = 0;
-  if (cursor) {
-    const index = list.findIndex((item) => item.id === cursor);
-    if (index === -1) throw new AuditApiError(400, 'Cursor inválido');
-    start = index + 1;
+export async function fetchAuditUsers(
+  token: string
+): Promise<AuditUserOption[]> {
+  if (!API_URL) {
+    throw new AuditApiError(500, 'API não configurada.');
   }
 
-  const items = list.slice(start, start + limit);
-  const hasMore = start + limit < list.length;
+  let response: Response;
 
-  return {
-    items,
-    nextCursor: hasMore ? items[items.length - 1].id : null,
-  };
+  try {
+    response = await fetch(`${API_URL}/users`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    throw new AuditApiError(500, 'Não foi possível conectar ao servidor.');
+  }
+
+  if (!response.ok) {
+    throw new AuditApiError(
+      response.status,
+      'Não foi possível carregar os usuários.'
+    );
+  }
+
+  return (await response.json()) as AuditUserOption[];
 }

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Ban,
   CloudOff,
   Loader2,
   Pencil,
+  ClipboardList,
   RefreshCw,
   SearchX,
   ShieldAlert,
@@ -15,13 +16,13 @@ import {
 } from 'lucide-react';
 import {
   AUDIT_ACTION_LABEL,
+  MAX_PERIOD_DAYS,
   auditUserHref,
   formatDateTime,
   parseFilters,
   toQuery,
   type AuditFiltersValue,
 } from '@/lib/audit';
-import { ROUTES } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import { AuditApiError, fetchAuditLogs } from '@/services/audit';
 import type { AuditAction, AuditLogItem, AuditLogUser } from '@/types/audit';
@@ -30,6 +31,7 @@ import {
   AUDIT_BUTTON_TONES,
   AUDIT_PILL_CLASS,
 } from './auditStyles';
+import { useAuth } from '@/context/AuthContext';
 
 const PAGE_SIZE = 20;
 
@@ -54,10 +56,27 @@ const ACTION_STYLES: Record<
     icon: Pencil,
     className: 'bg-surface-strong text-slate-800',
   },
+  AUDIT_LOG_VIEWED: {
+    icon: ClipboardList,
+    className:
+      'bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
+  },
 };
 
 function ActionBadge({ action }: { action: AuditAction }) {
-  const { icon: Icon, className } = ACTION_STYLES[action];
+  const style = ACTION_STYLES[action];
+
+  if (!style) {
+    return (
+      <span
+        className={cn(AUDIT_PILL_CLASS, 'bg-surface-accent text-slate-800')}
+      >
+        Ação desconhecida
+      </span>
+    );
+  }
+
+  const { icon: Icon, className } = style;
 
   return (
     <span className={cn(AUDIT_PILL_CLASS, className)}>
@@ -67,7 +86,17 @@ function ActionBadge({ action }: { action: AuditAction }) {
   );
 }
 
-function StatusBadge({ code, prefix }: { code: number; prefix?: string }) {
+function StatusBadge({
+  code,
+  prefix,
+}: {
+  code: number | null;
+  prefix?: string;
+}) {
+  if (code === null) {
+    return <span>—</span>;
+  }
+
   const ok = code >= 200 && code < 300;
 
   return (
@@ -176,7 +205,7 @@ function ErrorState({
       }
       description={
         invalid
-          ? 'Confira os filtros aplicados (o período pode ter no máximo 90 dias) e tente novamente.'
+          ? `Confira os filtros aplicados (o período pode ter no máximo ${MAX_PERIOD_DAYS} dias) e tente novamente.`
           : 'Ocorreu um erro ao consultar a trilha de auditoria. Tente novamente em instantes.'
       }
       action={
@@ -214,8 +243,8 @@ function AuditTableContent({
   paramsKey: string;
   onRetry: () => void;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
+  const { token, logout, status: authStatus } = useAuth();
 
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -229,29 +258,37 @@ function AuditTableContent({
   );
   const filterHref = (userId: string) =>
     auditUserHref(pathname, filters, userId);
-  const loginHref = `${ROUTES.login}?next=${encodeURIComponent(
-    paramsKey ? `${pathname}?${paramsKey}` : pathname
-  )}`;
 
   useEffect(() => {
+    if (authStatus === 'loading') {
+      return;
+    }
+
+    if (!token) {
+      logout();
+      return;
+    }
+
     let cancelled = false;
 
-    fetchAuditLogs({
+    fetchAuditLogs(token, {
       ...toQuery(parseFilters(new URLSearchParams(paramsKey))),
       limit: PAGE_SIZE,
     })
       .then((response) => {
         if (cancelled) return;
+
         setItems(response.items);
         setNextCursor(response.nextCursor);
         setStatus('success');
       })
       .catch((error: unknown) => {
         if (cancelled) return;
+
         const code = error instanceof AuditApiError ? error.status : 500;
 
         if (code === 401) {
-          router.replace(loginHref);
+          logout();
           return;
         }
 
@@ -262,25 +299,31 @@ function AuditTableContent({
     return () => {
       cancelled = true;
     };
-  }, [paramsKey, loginHref, router]);
+  }, [paramsKey, token, logout, authStatus]);
 
   async function handleLoadMore() {
-    if (!nextCursor || loadingMore) return;
+    if (!token || !nextCursor || loadingMore) return;
 
     setLoadingMore(true);
     setLoadMoreFailed(false);
     try {
-      const response = await fetchAuditLogs({
+      const response = await fetchAuditLogs(token, {
         ...toQuery(filters),
         cursor: nextCursor,
         limit: PAGE_SIZE,
       });
-      setItems((previous) => [...previous, ...response.items]);
+      setItems((previous) => {
+        const existingIds = new Set(previous.map((item) => item.id));
+        const newItems = response.items.filter(
+          (item) => !existingIds.has(item.id)
+        );
+        return [...previous, ...newItems];
+      });
       setNextCursor(response.nextCursor);
     } catch (error: unknown) {
       const code = error instanceof AuditApiError ? error.status : 500;
       if (code === 401) {
-        router.replace(loginHref);
+        logout();
       } else if (code === 403) {
         setErrorStatus(403);
         setStatus('error');
@@ -326,8 +369,8 @@ function AuditTableContent({
               <colgroup>
                 <col className="w-[13%]" />
                 <col className="w-[21%]" />
-                <col className="w-[19%]" />
-                <col className="w-[25%]" />
+                <col className="w-[22%]" />
+                <col className="w-[23%]" />
                 <col className="w-[11%]" />
                 <col className="w-[9%]" />
               </colgroup>
@@ -378,11 +421,13 @@ function AuditTableContent({
                         <ActionBadge action={item.action} />
                       </td>
                       <td className={TD_CLASS}>
-                        <span className={METHOD_CLASS}>{item.method}</span>
+                        <span className={METHOD_CLASS}>
+                          {item.method ?? '—'}
+                        </span>
                         <span
                           className={cn(MONO_CLASS, 'mt-1 block break-all')}
                         >
-                          {item.route}
+                          {item.route ?? '—'}
                         </span>
                       </td>
                       <td className={cn(TD_CLASS, MONO_CLASS)}>
@@ -422,9 +467,9 @@ function AuditTableContent({
                     <UserInfo user={item.user} filterHref={filterHref} />
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                    <span className={METHOD_CLASS}>{item.method}</span>
+                    <span className={METHOD_CLASS}>{item.method ?? '—'}</span>
                     <span className={cn(MONO_CLASS, 'break-all')}>
-                      {item.route}
+                      {item.route ?? '—'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">

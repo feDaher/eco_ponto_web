@@ -5,6 +5,7 @@ export const MAX_PERIOD_DAYS = 90;
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   ACCESS_DENIED: 'Acesso negado',
   RESOURCE_CHANGED: 'Alteração',
+  AUDIT_LOG_VIEWED: 'Visualização de auditoria',
 };
 
 export type AuditFiltersValue = {
@@ -43,7 +44,11 @@ const timeFormatter = new Intl.DateTimeFormat('pt-BR', {
 });
 
 function isAction(value: string | null): value is AuditAction {
-  return value === 'ACCESS_DENIED' || value === 'RESOURCE_CHANGED';
+  return (
+    value === 'ACCESS_DENIED' ||
+    value === 'RESOURCE_CHANGED' ||
+    value === 'AUDIT_LOG_VIEWED'
+  );
 }
 
 function validDate(value: string | null): string {
@@ -95,12 +100,16 @@ export function toQuery(
   return {
     action: filters.action || undefined,
     userId: filters.userId || undefined,
-    from: filters.from
-      ? new Date(`${filters.from}T00:00:00.000${BRASILIA_OFFSET}`).toISOString()
-      : undefined,
-    to: filters.to
-      ? new Date(`${filters.to}T23:59:59.999${BRASILIA_OFFSET}`).toISOString()
-      : undefined,
+    from:
+      filters.from && filters.to
+        ? new Date(
+            `${filters.from}T00:00:00.000${BRASILIA_OFFSET}`
+          ).toISOString()
+        : undefined,
+    to:
+      filters.from && filters.to
+        ? new Date(`${filters.to}T23:59:59.999${BRASILIA_OFFSET}`).toISOString()
+        : undefined,
   };
 }
 
