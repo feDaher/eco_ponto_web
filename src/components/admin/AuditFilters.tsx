@@ -320,7 +320,10 @@ export function AuditFilters() {
                       Carregando usuários...
                     </p>
                   ) : usersError ? (
-                    <p role="alert" className="p-3 text-sm text-red-700">
+                    <p
+                      role="alert"
+                      className="p-3 text-sm text-red-700 dark:text-red-300"
+                    >
                       Não foi possível carregar os usuários. Digite o código e
                       aperte Enter.
                     </p>

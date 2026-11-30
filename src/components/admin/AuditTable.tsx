@@ -58,8 +58,7 @@ const ACTION_STYLES: Record<
   },
   AUDIT_LOG_VIEWED: {
     icon: ClipboardList,
-    className:
-      'bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300',
+    className: 'bg-brand-light text-brand-dark',
   },
 };
 
