@@ -19,8 +19,6 @@ export interface CollectorPoint {
   id: string;
   name: string;
   status: string;
-  hoursConfirmedAt?: string;
-  isOutdated?: boolean;
   categories: PointCategoryLink[];
 }
 

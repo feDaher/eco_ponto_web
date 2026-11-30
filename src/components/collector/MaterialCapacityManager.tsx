@@ -8,27 +8,25 @@ import { MaterialItem } from '@/components/collector/MaterialItem';
 import { SectionCard } from '@/components/point/SectionCard';
 import { Button, buttonVariants } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
-import { useCollectorPoint } from '@/context/CollectorPointContext';
 import { COLLECTOR_SECTIONS, ROUTES } from '@/lib/routes';
+import { cn } from '@/lib/utils';
 import {
   CollectorMaterialsError,
   getCollectionPointMaterials,
   updateCollectionPointMaterial,
-  type CollectionPointMaterials,
-  type CollectorMaterial,
 } from '@/services/collectorMaterials';
-import {
-  PointCategoryApiError,
-  listMyPoints,
-  listWasteCategories,
-} from '@/services/pointCategories';
 import type {
-  CollectorPoint,
-  WasteCategoryOption,
-} from '@/types/pointCategories';
-import { cn } from '@/lib/utils';
+  CollectionPointMaterials,
+  CollectorMaterial,
+} from '@/types/collectorMaterials';
+import { useCollector } from './collectorContext';
 
 type Feedback = { tone: 'success' | 'error'; text: string };
+
+type LoadState =
+  | { status: 'loading'; pointId: string | null }
+  | { status: 'error'; pointId: string; message: string }
+  | { status: 'ready'; pointId: string; data: CollectionPointMaterials };
 
 function normalize(value: string) {
   return value
@@ -39,15 +37,16 @@ function normalize(value: string) {
 
 export function MaterialCapacityManager() {
   const { token, logout } = useAuth();
-  const { selectedPointId: pointId, setSelectedPointId: setPointId } =
-    useCollectorPoint();
-  const [points, setPoints] = useState<CollectorPoint[]>([]);
-  const [categoryOptions, setCategoryOptions] = useState<WasteCategoryOption[]>(
-    []
-  );
-  const [data, setData] = useState<CollectionPointMaterials | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    loading: pointsLoading,
+    points,
+    selectedPoint: point,
+    selectPoint,
+  } = useCollector();
+  const [state, setState] = useState<LoadState>({
+    status: 'loading',
+    pointId: null,
+  });
   const [query, setQuery] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -55,17 +54,8 @@ export function MaterialCapacityManager() {
 
   const handleError = useCallback(
     (cause: unknown) => {
-      if (
-        (cause instanceof CollectorMaterialsError ||
-          cause instanceof PointCategoryApiError) &&
-        cause.status === 401
-      ) {
-        logout();
-      }
-      if (
-        cause instanceof CollectorMaterialsError ||
-        cause instanceof PointCategoryApiError
-      ) {
+      if (cause instanceof CollectorMaterialsError) {
+        if (cause.status === 401) logout();
         return cause.message;
       }
       return 'Não foi possível concluir. Tente novamente.';
@@ -74,109 +64,48 @@ export function MaterialCapacityManager() {
   );
 
   useEffect(() => {
-    if (!token) return;
-    let active = true;
-
-    Promise.all([listMyPoints(token), listWasteCategories()])
-      .then(([mine, categories]) => {
-        if (!active) return;
-        setPoints(mine);
-        setCategoryOptions(categories);
-        setPointId((current) =>
-          mine.some((point) => point.id === current)
-            ? current
-            : (mine[0]?.id ?? null)
-        );
-        if (mine.length === 0) {
-          setData(null);
-          setLoading(false);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active) {
-          setLoadError(handleError(cause));
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [token, handleError, reloadKey, setPointId]);
-
-  useEffect(() => {
-    const point = points.find((item) => item.id === pointId);
     if (!token || !point) return;
     let active = true;
 
     getCollectionPointMaterials(token, point)
-      .then((result) => {
-        if (active) {
-          setData(result);
-          setLoadError(null);
-        }
+      .then((data) => {
+        if (active) setState({ status: 'ready', pointId: point.id, data });
       })
       .catch((cause: unknown) => {
-        if (active) setLoadError(handleError(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setState({
+            status: 'error',
+            pointId: point.id,
+            message: handleError(cause),
+          });
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [token, points, pointId, handleError, reloadKey]);
+  }, [token, point, handleError, reloadKey]);
 
-  const materials = data?.categories ?? [];
+  const current = state.pointId === point?.id ? state : null;
+  const data = current?.status === 'ready' ? current.data : null;
+  const loadError = current?.status === 'error' ? current.message : null;
+  const loading = pointsLoading || (point !== null && !data && !loadError);
+
   const term = normalize(query.trim());
-  const labelByCode = new Map(
-    categoryOptions.map((option) => [option.code, option.label])
+  const visible = (data?.categories ?? []).filter((material) =>
+    normalize(`${material.label} ${material.code}`).includes(term)
   );
-  const labelOf = (code: string) => labelByCode.get(code) ?? code;
-  const visible = materials.filter((material) =>
-    normalize(`${labelOf(material.code)} ${material.code}`).includes(term)
-  );
-  const criticalCount = data?.totals.criticalCount ?? 0;
 
   function reload() {
-    setLoading(true);
-    setLoadError(null);
-    setData(null);
+    setState({ status: 'loading', pointId: point?.id ?? null });
     setReloadKey((key) => key + 1);
   }
 
-  async function toggleReceiving(material: CollectorMaterial) {
-    const point = points.find((item) => item.id === pointId);
-    if (!token || !point) return;
-    setBusyId(material.categoryId);
-    setFeedback(null);
-    try {
-      await updateCollectionPointMaterial(
-        token,
-        point.id,
-        material.categoryId,
-        {
-          isAccepting: !material.isAccepting,
-        }
-      );
-      setData(await getCollectionPointMaterials(token, point));
-      setFeedback({
-        tone: 'success',
-        text: `${labelOf(material.code)}: recepção ${material.isAccepting ? 'pausada' : 'reaberta'}.`,
-      });
-    } catch (cause) {
-      setFeedback({ tone: 'error', text: handleError(cause) });
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function changeLimit(
+  async function update(
     material: CollectorMaterial,
-    capacityKg: number
+    settings: { capacityKg?: number; isAccepting?: boolean },
+    successText: string
   ): Promise<boolean> {
-    const point = points.find((item) => item.id === pointId);
     if (!token || !point) return false;
     setBusyId(material.categoryId);
     setFeedback(null);
@@ -185,15 +114,11 @@ export function MaterialCapacityManager() {
         token,
         point.id,
         material.categoryId,
-        {
-          capacityKg,
-        }
+        settings
       );
-      setData(await getCollectionPointMaterials(token, point));
-      setFeedback({
-        tone: 'success',
-        text: `${labelOf(material.code)}: limite alterado para ${capacityKg.toLocaleString('pt-BR')} kg.`,
-      });
+      const next = await getCollectionPointMaterials(token, point);
+      setState({ status: 'ready', pointId: point.id, data: next });
+      setFeedback({ tone: 'success', text: successText });
       return true;
     } catch (cause) {
       setFeedback({ tone: 'error', text: handleError(cause) });
@@ -201,6 +126,22 @@ export function MaterialCapacityManager() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function toggleReceiving(material: CollectorMaterial) {
+    void update(
+      material,
+      { isAccepting: !material.isAccepting },
+      `${material.label}: recepção ${material.isAccepting ? 'pausada' : 'reaberta'}.`
+    );
+  }
+
+  function changeLimit(material: CollectorMaterial, capacityKg: number) {
+    return update(
+      material,
+      { capacityKg },
+      `${material.label}: limite alterado para ${capacityKg.toLocaleString('pt-BR')} kg.`
+    );
   }
 
   const totals = data?.totals;
@@ -212,7 +153,7 @@ export function MaterialCapacityManager() {
           percent={totals.occupancyPercent}
           storedKg={totals.stockKg}
           capacityKg={totals.capacityKg}
-          criticalCount={criticalCount}
+          criticalCount={totals.criticalCount}
         />
       )}
 
@@ -228,19 +169,16 @@ export function MaterialCapacityManager() {
                 <label className="grid gap-1 text-sm font-medium text-slate-700 sm:w-64">
                   Ponto de coleta
                   <select
-                    value={pointId ?? ''}
+                    value={point?.id ?? ''}
                     onChange={(event) => {
-                      setPointId(event.target.value);
-                      setLoading(true);
-                      setData(null);
-                      setLoadError(null);
+                      selectPoint(event.target.value);
                       setFeedback(null);
                     }}
                     className="rounded-lg border border-slate-300 bg-card px-3 py-2 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                   >
-                    {points.map((point) => (
-                      <option key={point.id} value={point.id}>
-                        {point.name}
+                    {points.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
                       </option>
                     ))}
                   </select>
@@ -285,6 +223,10 @@ export function MaterialCapacityManager() {
                 >
                   Carregando materiais e estoque…
                 </p>
+              ) : !point ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  Você ainda não tem um ponto de coleta cadastrado.
+                </p>
               ) : loadError ? (
                 <div
                   role="alert"
@@ -295,17 +237,12 @@ export function MaterialCapacityManager() {
                     Tentar novamente
                   </Button>
                 </div>
-              ) : points.length === 0 ? (
-                <p className="py-6 text-center text-sm text-slate-500">
-                  Você ainda não tem um ponto de coleta cadastrado.
-                </p>
               ) : (
                 <ul className="space-y-3">
                   {visible.map((material) => (
                     <MaterialItem
                       key={material.categoryId}
                       material={material}
-                      name={labelOf(material.code)}
                       onToggle={toggleReceiving}
                       onLimitChange={changeLimit}
                       busy={busyId === material.categoryId}

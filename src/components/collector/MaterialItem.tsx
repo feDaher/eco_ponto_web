@@ -4,12 +4,12 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { FIELD_CLASS } from '@/components/point/fieldStyles';
 import { Button } from '@/components/ui/Button';
-import type { CollectorMaterial } from '@/services/collectorMaterials';
+import { CAPACITY_MAX_KG } from '@/services/collectorMaterials';
+import type { CollectorMaterial } from '@/types/collectorMaterials';
 import { cn } from '@/lib/utils';
 
 type MaterialItemProps = {
   material: CollectorMaterial;
-  name: string;
   onToggle: (material: CollectorMaterial) => void;
   onLimitChange: (
     material: CollectorMaterial,
@@ -25,7 +25,7 @@ function validateLimit(value: string, stockKg: number) {
   if (!value.trim() || !Number.isInteger(limit) || limit <= 0) {
     return { error: 'Informe um número inteiro de quilos maior que zero.' };
   }
-  if (limit > 100_000) {
+  if (limit > CAPACITY_MAX_KG) {
     return { error: 'O limite máximo permitido é 100.000 kg.' };
   }
   if (limit < stockKg) {
@@ -38,7 +38,6 @@ function validateLimit(value: string, stockKg: number) {
 
 export function MaterialItem({
   material: m,
-  name,
   onToggle,
   onLimitChange,
   busy,
@@ -54,6 +53,7 @@ export function MaterialItem({
   const levelLabel = m.level
     ? {
         OK: 'Dentro do limite',
+        WARNING: 'Atenção',
         CRITICAL: 'Quase cheio',
         FULL: 'Lotado',
       }[m.level]
@@ -88,7 +88,7 @@ export function MaterialItem({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-semibold text-slate-800">{name}</h3>
+          <h3 className="font-semibold text-slate-800">{m.label}</h3>
           <p className="mt-0.5 text-xs text-slate-500">{m.description}</p>
         </div>
 
@@ -114,7 +114,7 @@ export function MaterialItem({
             type="button"
             role="switch"
             aria-checked={m.isAccepting}
-            aria-label={`Receber ${name}`}
+            aria-label={`Receber ${m.label}`}
             onClick={() => onToggle(m)}
             disabled={busy}
             className={cn(
@@ -153,7 +153,7 @@ export function MaterialItem({
       {fill !== null && (
         <div
           role="progressbar"
-          aria-label={`Ocupação de ${name}`}
+          aria-label={`Ocupação de ${m.label}`}
           aria-valuenow={Math.max(0, Math.min(fill, 100))}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -179,7 +179,7 @@ export function MaterialItem({
         >
           <div className="grid gap-1">
             <label htmlFor={fieldId} className="sr-only">
-              Novo limite de {name} em kg
+              Novo limite de {m.label} em kg
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -187,7 +187,7 @@ export function MaterialItem({
                 type="number"
                 inputMode="numeric"
                 min={m.stockKg}
-                max={100000}
+                max={CAPACITY_MAX_KG}
                 step={1}
                 value={draft}
                 onChange={(event) => {

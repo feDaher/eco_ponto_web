@@ -1,33 +1,16 @@
-import type { CollectorPoint } from '@/types/pointCategories';
-
-export type MaterialLevel = 'OK' | 'CRITICAL' | 'FULL';
-
-export type CollectorMaterial = {
-  categoryId: string;
-  code: string;
-  description: string | null;
-  stockKg: number;
-  capacityKg: number | null;
-  occupancyPercent: number | null;
-  level: MaterialLevel | null;
-  isAccepting: boolean;
-};
-
-export type CollectionPointMaterialTotals = {
-  stockKg: number;
-  capacityKg: number;
-  occupancyPercent: number | null;
-  criticalCount: number;
-};
-
-export type CollectionPointMaterials = {
-  categories: CollectorMaterial[];
-  totals: CollectionPointMaterialTotals;
-};
+import type { CollectorPoint } from '@/types/collector';
+import type {
+  CollectionPointMaterialTotals,
+  CollectionPointMaterials,
+  CollectorMaterial,
+  MaterialLevel,
+} from '@/types/collectorMaterials';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') ?? '';
 const TIMEOUT_MS = 15000;
-const LEVELS: MaterialLevel[] = ['OK', 'CRITICAL', 'FULL'];
+const LEVELS: MaterialLevel[] = ['OK', 'WARNING', 'CRITICAL', 'FULL'];
+
+export const CAPACITY_MAX_KG = 100_000;
 
 export class CollectorMaterialsError extends Error {
   readonly status?: number;
@@ -38,6 +21,15 @@ export class CollectorMaterialsError extends Error {
     this.status = status;
   }
 }
+
+const MESSAGES: Record<number, string> = {
+  400: 'Confira os dados: o limite precisa ser maior que zero e de até 100.000 kg.',
+  401: 'Sua sessão expirou. Entre novamente para continuar.',
+  403: 'Seu perfil não tem permissão para gerenciar os materiais deste ponto.',
+  404: 'Ponto ou material não encontrado. Atualize a página.',
+  422: 'O limite não pode ser menor que o estoque atual.',
+  429: 'Muitas requisições em pouco tempo. Aguarde e tente novamente.',
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -81,6 +73,7 @@ function toMaterial(
   return {
     categoryId: link.categoryId,
     code: value.code,
+    label: link.label,
     description: value.description,
     stockKg: value.stockKg,
     capacityKg: value.capacityKg,
@@ -142,24 +135,15 @@ async function request(
   }
 
   if (!response.ok) {
-    const payload: unknown = await response.json().catch(() => null);
-    const message =
-      response.status === 422
-        ? 'O limite informado deve ser válido e não pode ser menor que o estoque atual.'
-        : isRecord(payload) &&
-            typeof payload.message === 'string' &&
-            payload.message.trim()
-          ? payload.message
-          : response.status === 401
-            ? 'Sua sessão expirou. Entre novamente para continuar.'
-            : response.status === 403
-              ? 'Seu perfil não tem permissão para gerenciar materiais.'
-              : 'Não foi possível concluir. Tente novamente.';
-    throw new CollectorMaterialsError(message, response.status);
+    throw new CollectorMaterialsError(
+      MESSAGES[response.status] ??
+        'Não foi possível concluir. Tente novamente.',
+      response.status
+    );
   }
 
   if (response.status === 204) return null;
-  return response.json();
+  return response.json().catch(() => null);
 }
 
 export async function getCollectionPointMaterials(
@@ -170,29 +154,19 @@ export async function getCollectionPointMaterials(
     token,
     `/collection-points/${encodeURIComponent(point.id)}/materials`
   );
-  const rawCategories =
-    isRecord(value) && Array.isArray(value.categories)
-      ? value.categories
-      : null;
   const totals = isRecord(value) ? toTotals(value.totals) : null;
-  const categories = rawCategories?.flatMap((item) => {
-    const category = toMaterial(item, point);
-    return category ? [category] : [];
-  });
 
-  if (
-    !rawCategories ||
-    !categories ||
-    categories.length !== rawCategories.length ||
-    !totals
-  ) {
+  if (!isRecord(value) || !Array.isArray(value.categories) || !totals) {
     throw new CollectorMaterialsError(
       'O servidor retornou dados de materiais inválidos.'
     );
   }
 
   return {
-    categories,
+    categories: value.categories.flatMap((item) => {
+      const material = toMaterial(item, point);
+      return material ? [material] : [];
+    }),
     totals,
   };
 }

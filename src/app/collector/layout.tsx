@@ -1,5 +1,6 @@
 import { RequireRole } from '@/components/auth/RequireRole';
-import { CollectorPointProvider } from '@/context/CollectorPointContext';
+import { CollectorShell } from '@/components/collector/CollectorShell';
+import { CollectorProvider } from '@/components/collector/collectorContext';
 
 export default function CollectorLayout({
   children,
@@ -8,7 +9,9 @@ export default function CollectorLayout({
 }>) {
   return (
     <RequireRole roles={['COLLECTOR', 'ADMIN']}>
-      <CollectorPointProvider>{children}</CollectorPointProvider>
+      <CollectorProvider>
+        <CollectorShell>{children}</CollectorShell>
+      </CollectorProvider>
     </RequireRole>
   );
 }
