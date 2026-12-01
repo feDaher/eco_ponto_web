@@ -62,14 +62,16 @@ export default async function EducationPage() {
                       <BookOpen aria-hidden="true" className="size-3.5" />
                       Leitura de {guide.readingMinutes} min
                     </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin aria-hidden="true" className="size-3.5" />
-                      {pluralize(
-                        guide.pointCount,
-                        'ponto de coleta',
-                        'pontos de coleta'
-                      )}
-                    </span>
+                    {guide.pointCount !== null && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin aria-hidden="true" className="size-3.5" />
+                        {pluralize(
+                          guide.pointCount,
+                          'ponto de coleta',
+                          'pontos de coleta'
+                        )}
+                      </span>
+                    )}
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
                     Ler guia

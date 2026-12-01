@@ -141,11 +141,58 @@ function normalize(text: string) {
     .toLowerCase();
 }
 
+const CATEGORIES_TTL_MS = 5 * 60_000;
+const categorySchema = z.object({
+  name: z.string(),
+  active: z.boolean().optional(),
+});
+let activeCodesCache: {
+  at: number;
+  codes: Promise<Set<string> | null>;
+} | null = null;
+
+function getActiveCodes() {
+  if (
+    activeCodesCache &&
+    Date.now() - activeCodesCache.at < CATEGORIES_TTL_MS
+  ) {
+    return activeCodesCache.codes;
+  }
+  const codes = request('/waste-categories', z.array(categorySchema))
+    .then(
+      ({ data }) =>
+        new Set(
+          data
+            .filter((category) => category.active !== false)
+            .map((category) => category.name)
+        )
+    )
+    .catch((error: unknown) => {
+      activeCodesCache = null;
+      unstable_rethrow(error);
+      return null;
+    });
+  activeCodesCache = { at: Date.now(), codes };
+  return codes;
+}
+
+const EMPTY_LIST = {
+  data: [] as PublicPoint[],
+  received: 0,
+  headers: new Headers(),
+};
+
 async function list({ bounds, materials = [], city }: PointFilters) {
   const params = new URLSearchParams({ limit: '500' });
   if (city?.trim()) params.set('city', city.trim());
-  if (materials.length)
-    params.set('wasteType', toWasteTypes(materials).join(','));
+  if (materials.length) {
+    const active = await getActiveCodes();
+    const codes = toWasteTypes(materials).filter(
+      (code) => !active || active.has(code)
+    );
+    if (codes.length === 0) return EMPTY_LIST;
+    params.set('wasteType', codes.join(','));
+  }
   if (bounds) {
     const center = boundsCenter(bounds);
     const radius = Math.max(

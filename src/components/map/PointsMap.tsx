@@ -12,6 +12,7 @@ import {
 import { MarkerClusterer, type Marker } from '@googlemaps/markerclusterer';
 import { ExternalLink, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatAddress } from '@/lib/points';
 import { ROUTES } from '@/lib/routes';
 import { DEFAULT_CENTER, DEFAULT_ZOOM, getDirectionsUrl } from '@/lib/geo';
 import type { CollectionPoint, LatLng, MapBounds } from '@/types/api';
@@ -100,9 +101,7 @@ export function PointsMap({
             onCloseClick={() => onSelect(null)}
           >
             <div className="max-w-56 space-y-2 text-xs text-slate-600">
-              <p>
-                {selectedPoint.address} - {selectedPoint.neighborhood}
-              </p>
+              <p>{formatAddress(selectedPoint)}</p>
               <p className="font-medium text-brand">{selectedPoint.hours}</p>
               <div className="flex items-center gap-3 pt-1">
                 <Link

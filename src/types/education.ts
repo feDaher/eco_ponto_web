@@ -100,5 +100,5 @@ export type GuideCategory = {
   icon: LucideIcon;
   description: string;
   readingMinutes: number;
-  pointCount: number;
+  pointCount: number | null;
 };
