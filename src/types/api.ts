@@ -74,8 +74,8 @@ export type ModerationReview = {
 };
 
 export type PointVerification = {
-  verified: boolean;
-  monitored: boolean;
+  verified?: boolean;
+  monitored?: boolean;
   lastVerifiedAt?: string;
   updatedAt: string;
 };
@@ -107,7 +107,7 @@ export type PointDetails = CollectionPoint & {
   schedule: OpeningHours[];
   closedOnHolidays: boolean;
   acceptedItems: AcceptedItem[];
-  capacity: PointCapacity;
+  capacity?: PointCapacity;
   rules: string[];
   reviews: Review[];
   coverage?: {
@@ -119,6 +119,7 @@ export type PointDetails = CollectionPoint & {
 };
 
 export type PointFilters = {
+  city?: string;
   bounds?: MapBounds;
   materials?: Material[];
   query?: string;

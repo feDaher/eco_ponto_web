@@ -68,7 +68,14 @@ export function PointLocation({ point }: PointLocationProps) {
 
         <p className="mt-4 flex items-start gap-2 text-sm text-slate-600">
           <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          {point.address} - {point.neighborhood}, {point.city}, CEP {point.cep}
+          {[
+            point.address,
+            point.neighborhood,
+            point.city,
+            point.cep && 'CEP ' + point.cep,
+          ]
+            .filter(Boolean)
+            .join(', ')}
         </p>
 
         {point.coverage && (
