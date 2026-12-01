@@ -11,7 +11,7 @@ const growth = new Intl.NumberFormat('pt-BR', {
 type KpiValueProps = {
   value: string;
   unit: string;
-  badge: string;
+  badge?: string;
   note: string;
 };
 
@@ -25,9 +25,11 @@ function KpiValue({ value, unit, badge, note }: KpiValueProps) {
         <span className="text-xs font-medium text-brand-muted">{unit}</span>
       </p>
       <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-        <span className="rounded-full bg-brand-light px-2 py-0.5 font-bold text-brand-dark">
-          {badge}
-        </span>
+        {badge && (
+          <span className="rounded-full bg-brand-light px-2 py-0.5 font-bold text-brand-dark">
+            {badge}
+          </span>
+        )}
         {note}
       </p>
     </div>
@@ -45,24 +47,27 @@ export function DashboardKpis({ stats }: DashboardKpisProps) {
         <KpiValue
           value={number.format(stats.activePoints)}
           unit="pontos homologados"
-          badge={`${growth.format(stats.activePointsGrowth)}%`}
-          note="vs. mês anterior"
+          note="total geral"
         />
       </StatCard>
       <StatCard label="Total coletado" icon={Recycle}>
         <KpiValue
           value={number.format(stats.collectedKg)}
           unit="kg"
-          badge={`${growth.format(stats.collectedGrowth)}%`}
-          note="vs. mês anterior"
+          badge={
+            stats.collectedGrowth === null
+              ? 'sem comparação'
+              : `${growth.format(stats.collectedGrowth)}%`
+          }
+          note="vs. período anterior"
         />
       </StatCard>
       <StatCard label="Usuários cadastrados" icon={Users}>
         <KpiValue
           value={number.format(stats.registeredUsers)}
-          unit="cidadãos e empresas"
+          unit="contas na plataforma"
           badge={`+${number.format(stats.newUsers)} novos`}
-          note="neste mês"
+          note="neste período"
         />
       </StatCard>
       <StatCard label="Rastreabilidade" icon={ShieldCheck}>

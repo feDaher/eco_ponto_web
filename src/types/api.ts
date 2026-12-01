@@ -130,11 +130,6 @@ export type CategoryVolume = {
   kg: number;
 };
 
-export type BinLevel = {
-  name: string;
-  fillPercent: number;
-};
-
 export type WasteCategory = {
   id: string;
   name: string;
@@ -149,19 +144,29 @@ export type OutdatedPoint = Pick<
   days: number | null;
 };
 
+export type PointVolume = {
+  id: string;
+  name: string;
+  neighborhood: string | null;
+  city: string;
+  kg: number;
+  percent: number;
+};
+
 export type DashboardStats = {
-  period: string;
+  periodFrom: string;
+  periodTo: string;
   activePoints: number;
-  activePointsGrowth: number;
   collectedKg: number;
-  collectedGrowth: number;
+  collectedGrowth: number | null;
+  disposals: number;
   registeredUsers: number;
   newUsers: number;
   traceability: number;
   co2SavedTons: number;
   treesEquivalent: number;
   categories: CategoryVolume[];
-  bins: BinLevel[];
+  topPoints: PointVolume[];
 };
 
 export type RequestCategory = 'community' | 'specialized' | 'retail';
