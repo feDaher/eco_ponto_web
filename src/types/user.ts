@@ -32,19 +32,21 @@ export type RegisterInput = {
   role: Exclude<UserRole, 'ADMIN'>;
 };
 
-export type ManagedUserStatus = 'active' | 'pending' | 'blocked';
+export type ManagedUserStatus = 'active' | 'blocked';
+
+export type ApiManagedUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  isBlocked: boolean;
+};
 
 export type ManagedUser = {
   id: string;
   name: string;
   email: string;
-  identification: string;
   role: UserRole;
-  title: string;
-  roleDetail: string;
-  unit: string;
-  unitDetail: string;
+  isBlocked: boolean;
   status: ManagedUserStatus;
-  level?: number;
-  createdAt: string;
 };
