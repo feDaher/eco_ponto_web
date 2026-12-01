@@ -19,8 +19,6 @@ export type CollectorReceipt = {
 export const collectorStats = {
   monthlyKg: 1420,
   monthlyGrowth: 12,
-  storedKg: 2880,
-  capacityKg: 4000,
 };
 
 export const receiptDestinations: ReceiptDestination[] = [
@@ -63,57 +61,5 @@ export const recentReceipts: CollectorReceipt[] = [
     description: 'Aparelhos celulares antigos e baterias alcalinas comuns',
     weightKg: 3.2,
     status: 'sorted',
-  },
-];
-
-export type CollectorMaterial = {
-  id: string;
-  name: string;
-  description: string;
-  storedKg: number;
-  capacityKg: number;
-  accepting: boolean;
-};
-
-export const collectorMaterials: CollectorMaterial[] = [
-  {
-    id: 'informatica',
-    name: 'Informática & Placas-Mãe',
-    description: 'Classe IIA • Desmanche mecânico manual',
-    storedKg: 650,
-    capacityKg: 1000,
-    accepting: true,
-  },
-  {
-    id: 'smartphones',
-    name: 'Smartphones, Celulares & Cabos',
-    description: 'Componentes nobres, cobre e terras raras',
-    storedKg: 220,
-    capacityKg: 500,
-    accepting: true,
-  },
-  {
-    id: 'pequenos',
-    name: 'Pequenos Eletrodomésticos',
-    description: 'Liquidificadores, batedeiras, secadores, cafeteiras',
-    storedKg: 430,
-    capacityKg: 800,
-    accepting: true,
-  },
-  {
-    id: 'grandes',
-    name: 'Grandes Eletros / Linha Branca',
-    description: 'Refrigeradores, fogões e lavadoras',
-    storedKg: 700,
-    capacityKg: 700,
-    accepting: false,
-  },
-  {
-    id: 'monitores',
-    name: 'Monitores, Telas LCD & Tubos CRT',
-    description: 'Vidro plumbífero e fósforo • Manuseio de alta cautela',
-    storedKg: 880,
-    capacityKg: 1000,
-    accepting: true,
   },
 ];

@@ -1,13 +1,28 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Gauge, MapPinCheck, Scale, TrendingUp } from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
+import { useAuth } from '@/context/AuthContext';
 import { collectorStats } from '@/data/mockCollector';
 import { cn } from '@/lib/utils';
+import {
+  CollectorMaterialsError,
+  getCollectionPointMaterials,
+} from '@/services/collectorMaterials';
 import type { PointStatus } from '@/types/api';
+import type { CollectionPointMaterialTotals } from '@/types/collectorMaterials';
 import { useCollector } from './collectorContext';
 
-const kg = new Intl.NumberFormat('pt-BR');
+const kg = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+type CapacityState =
+  | { pointId: string; status: 'error'; message: string }
+  | { pointId: string; status: 'ready'; totals: CollectionPointMaterialTotals };
+
+function clampPercent(value: number) {
+  return Math.max(0, Math.min(Math.round(value), 100));
+}
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
@@ -48,9 +63,54 @@ const MAP_STATUS: Record<
 };
 
 export function CollectorStats() {
-  const { selectedPoint: point } = useCollector();
-  const { monthlyKg, monthlyGrowth, storedKg, capacityKg } = collectorStats;
-  const usage = Math.round((storedKg / capacityKg) * 100);
+  const { token, logout } = useAuth();
+  const { loading, selectedPoint: point } = useCollector();
+  const { monthlyKg, monthlyGrowth } = collectorStats;
+  const [capacityState, setCapacityState] = useState<CapacityState | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!token || !point) return;
+    let active = true;
+
+    getCollectionPointMaterials(token, point)
+      .then((data) => {
+        if (active) {
+          setCapacityState({
+            pointId: point.id,
+            status: 'ready',
+            totals: data.totals,
+          });
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        if (cause instanceof CollectorMaterialsError && cause.status === 401) {
+          logout();
+        }
+        setCapacityState({
+          pointId: point.id,
+          status: 'error',
+          message:
+            cause instanceof CollectorMaterialsError
+              ? cause.message
+              : 'Não foi possível carregar a capacidade.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token, point, logout]);
+
+  const capacity =
+    point && capacityState?.pointId === point.id ? capacityState : null;
+  const totals = capacity?.status === 'ready' ? capacity.totals : null;
+  const usage =
+    totals?.occupancyPercent == null
+      ? null
+      : clampPercent(totals.occupancyPercent);
   const status = point ? MAP_STATUS[point.status] : null;
 
   const hint = !point
@@ -77,29 +137,47 @@ export function CollectorStats() {
       </StatCard>
 
       <StatCard label="Capacidade central" icon={Gauge}>
-        <div>
-          <p className="flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold text-slate-800">
-              {usage}%
-            </span>
-            <span className="text-xs font-medium text-brand-muted">
-              {kg.format(storedKg)} / {kg.format(capacityKg)} kg
-            </span>
+        {!point && !loading ? (
+          <p className="text-sm text-slate-500">
+            Nenhum ponto de coleta cadastrado.
           </p>
-          <div
-            role="progressbar"
-            aria-label="Capacidade utilizada"
-            aria-valuenow={usage}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
-          >
-            <div
-              className="h-2 rounded-full bg-brand-solid"
-              style={{ width: `${usage}%` }}
-            />
+        ) : capacity?.status === 'error' ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {capacity.message}
+          </p>
+        ) : !totals ? (
+          <p className="text-sm text-slate-500" aria-busy="true">
+            Carregando capacidade…
+          </p>
+        ) : (
+          <div>
+            <p className="flex items-baseline gap-2">
+              <span className="text-2xl font-extrabold text-slate-800">
+                {usage === null ? '—' : `${usage}%`}
+              </span>
+              <span className="text-xs font-medium text-brand-muted">
+                {totals.capacityKg > 0
+                  ? `${kg.format(totals.stockKg)} / ${kg.format(totals.capacityKg)} kg`
+                  : `${kg.format(totals.stockKg)} kg · sem limite definido`}
+              </span>
+            </p>
+            {usage !== null && (
+              <div
+                role="progressbar"
+                aria-label="Capacidade utilizada"
+                aria-valuenow={usage}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+              >
+                <div
+                  className="h-2 rounded-full bg-brand-solid"
+                  style={{ width: `${usage}%` }}
+                />
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </StatCard>
 
       <StatCard label="Status no mapa" icon={MapPinCheck}>

@@ -4,30 +4,33 @@ import { useId, useState, type SubmitEvent } from 'react';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { FIELD_CLASS } from '@/components/point/fieldStyles';
 import { Button } from '@/components/ui/Button';
-import type { CollectorMaterial } from '@/data/mockCollector';
+import { CAPACITY_MAX_KG } from '@/services/collectorMaterials';
+import type { CollectorMaterial } from '@/types/collectorMaterials';
 import { cn } from '@/lib/utils';
 
 type MaterialItemProps = {
   material: CollectorMaterial;
-  criticalPercent: number;
   onToggle: (material: CollectorMaterial) => void;
-  onLimitChange: (material: CollectorMaterial, capacityKg: number) => void;
+  onLimitChange: (
+    material: CollectorMaterial,
+    capacityKg: number
+  ) => Promise<boolean>;
+  busy: boolean;
 };
 
 const kg = (value: number) => value.toLocaleString('pt-BR');
 
-export function fillPercent({ storedKg, capacityKg }: CollectorMaterial) {
-  return capacityKg > 0 ? Math.round((storedKg / capacityKg) * 100) : 100;
-}
-
-function validateLimit(value: string, storedKg: number) {
+function validateLimit(value: string, stockKg: number) {
   const limit = Number(value);
   if (!value.trim() || !Number.isInteger(limit) || limit <= 0) {
     return { error: 'Informe um número inteiro de quilos maior que zero.' };
   }
-  if (limit < storedKg) {
+  if (limit > CAPACITY_MAX_KG) {
+    return { error: 'O limite máximo permitido é 100.000 kg.' };
+  }
+  if (limit < stockKg) {
     return {
-      error: `O limite não pode ser menor que o estoque atual (${kg(storedKg)} kg).`,
+      error: `O limite não pode ser menor que o estoque atual (${kg(stockKg)} kg).`,
     };
   }
   return { limit };
@@ -35,34 +38,42 @@ function validateLimit(value: string, storedKg: number) {
 
 export function MaterialItem({
   material: m,
-  criticalPercent,
   onToggle,
   onLimitChange,
+  busy,
 }: MaterialItemProps) {
   const fieldId = useId();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const fill = fillPercent(m);
-  const paused = !m.accepting;
-  const critical = !paused && fill >= criticalPercent;
+  const fill = m.occupancyPercent;
+  const paused = !m.isAccepting;
+  const critical = m.level === 'CRITICAL' || m.level === 'FULL';
+  const levelLabel = m.level
+    ? {
+        OK: 'Dentro do limite',
+        WARNING: 'Atenção',
+        CRITICAL: 'Quase cheio',
+        FULL: 'Lotado',
+      }[m.level]
+    : 'Sem limite';
 
   function startEditing() {
-    setDraft(String(m.capacityKg));
+    setDraft(m.capacityKg === null ? '' : String(m.capacityKg));
     setError(null);
     setEditing(true);
   }
 
-  function save(event: SubmitEvent<HTMLFormElement>) {
+  async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = validateLimit(draft, m.storedKg);
+    const result = validateLimit(draft, m.stockKg);
     if (result.error !== undefined) {
       setError(result.error);
       return;
     }
-    onLimitChange(m, result.limit);
-    setEditing(false);
+    setError(null);
+    if (await onLimitChange(m, result.limit)) setEditing(false);
   }
 
   return (
@@ -77,7 +88,7 @@ export function MaterialItem({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-semibold text-slate-800">{m.name}</h3>
+          <h3 className="font-semibold text-slate-800">{m.label}</h3>
           <p className="mt-0.5 text-xs text-slate-500">{m.description}</p>
         </div>
 
@@ -91,29 +102,31 @@ export function MaterialItem({
               !paused && !critical && 'bg-brand-light text-brand-dark'
             )}
           >
-            {paused
-              ? 'Recepção pausada'
-              : critical
-                ? 'Quase cheio'
-                : 'Aberto para coleta'}
+            {levelLabel}
           </span>
+          {!m.isAccepting && (
+            <span className="text-xs font-medium text-slate-600">
+              Recepção pausada
+            </span>
+          )}
 
           <button
             type="button"
             role="switch"
-            aria-checked={m.accepting}
-            aria-label={`Receber ${m.name}`}
+            aria-checked={m.isAccepting}
+            aria-label={`Receber ${m.label}`}
             onClick={() => onToggle(m)}
+            disabled={busy}
             className={cn(
-              'relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-              m.accepting ? 'bg-brand-solid' : 'bg-slate-300'
+              'relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60',
+              m.isAccepting ? 'bg-brand-solid' : 'bg-slate-300'
             )}
           >
             <span
               aria-hidden="true"
               className={cn(
                 'absolute top-0.5 size-5 rounded-full bg-white shadow transition-all',
-                m.accepting ? 'left-5.5' : 'left-0.5'
+                m.isAccepting ? 'left-5.5' : 'left-0.5'
               )}
             />
           </button>
@@ -122,7 +135,8 @@ export function MaterialItem({
 
       <div className="mt-3 flex items-center justify-between gap-2 text-xs">
         <span className="text-slate-600">
-          <strong>{kg(m.storedKg)} kg</strong> de {kg(m.capacityKg)} kg
+          <strong>{kg(m.stockKg)} kg</strong> de{' '}
+          {m.capacityKg === null ? 'sem limite' : `${kg(m.capacityKg)} kg`}
         </span>
         <span
           className={cn(
@@ -130,32 +144,32 @@ export function MaterialItem({
             critical ? 'text-red-700 dark:text-red-300' : 'text-slate-600'
           )}
         >
-          {paused
-            ? `${fill}% · bloqueado para triagem`
-            : critical
-              ? `${fill}% · risco de transbordo`
-              : `${fill}% de ocupação`}
+          {fill === null
+            ? 'Ocupação não calculada'
+            : `${fill}% · ${levelLabel}`}
         </span>
       </div>
 
-      <div
-        role="progressbar"
-        aria-label={`Ocupação de ${m.name}`}
-        aria-valuenow={Math.min(fill, 100)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"
-      >
+      {fill !== null && (
         <div
-          className={cn(
-            'h-full rounded-full transition-all',
-            paused && 'bg-slate-400',
-            critical && 'bg-red-600 dark:bg-red-500',
-            !paused && !critical && 'bg-brand-solid'
-          )}
-          style={{ width: `${Math.min(fill, 100)}%` }}
-        />
-      </div>
+          role="progressbar"
+          aria-label={`Ocupação de ${m.label}`}
+          aria-valuenow={Math.max(0, Math.min(fill, 100))}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"
+        >
+          <div
+            className={cn(
+              'h-full rounded-full transition-all',
+              critical && 'bg-red-600 dark:bg-red-500',
+              !critical && paused && 'bg-slate-400',
+              !paused && !critical && 'bg-brand-solid'
+            )}
+            style={{ width: `${Math.max(0, Math.min(fill, 100))}%` }}
+          />
+        </div>
+      )}
 
       {editing ? (
         <form
@@ -165,14 +179,15 @@ export function MaterialItem({
         >
           <div className="grid gap-1">
             <label htmlFor={fieldId} className="sr-only">
-              Novo limite de {m.name} em kg
+              Novo limite de {m.label} em kg
             </label>
             <div className="flex items-center gap-2">
               <input
                 id={fieldId}
                 type="number"
                 inputMode="numeric"
-                min={m.storedKg}
+                min={m.stockKg}
+                max={CAPACITY_MAX_KG}
                 step={1}
                 value={draft}
                 onChange={(event) => {
@@ -201,11 +216,17 @@ export function MaterialItem({
             size="sm"
             className="cursor-pointer"
             onClick={() => setEditing(false)}
+            disabled={busy}
           >
             <X aria-hidden="true" />
             Cancelar
           </Button>
-          <Button type="submit" size="sm" className="cursor-pointer">
+          <Button
+            type="submit"
+            size="sm"
+            className="cursor-pointer"
+            disabled={busy}
+          >
             <Check aria-hidden="true" />
             Salvar
           </Button>
@@ -217,6 +238,7 @@ export function MaterialItem({
             size="sm"
             className="cursor-pointer"
             onClick={startEditing}
+            disabled={busy}
           >
             <SlidersHorizontal aria-hidden="true" />
             Alterar limite
