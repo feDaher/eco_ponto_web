@@ -25,7 +25,7 @@ export function PointHours({ schedule, closedOnHolidays }: PointHoursProps) {
       icon={Clock3}
     >
       {schedule.length === 0 ? (
-        <p>Horários não informados.</p>
+        <p className="text-sm text-slate-500">Horários não informados.</p>
       ) : (
         <ul className="space-y-1.5">
           {WEEK_ORDER.map((day) => {

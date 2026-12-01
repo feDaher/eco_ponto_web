@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { boundsCenter, distanceKm, isInBounds } from '@/lib/geo';
 import { toHours } from '@/lib/moderationAdapter';
@@ -41,6 +42,9 @@ const pointSchema = z.object({
   hours: z.array(hourSchema),
   description: z.string().nullish(),
   whatsappContact: z.string().nullish(),
+  showWhatsappContact: z.boolean().optional(),
+  hoursConfirmedAt: z.iso.datetime().nullish(),
+  isOutdated: z.boolean().optional(),
   updatedAt: z.iso.datetime(),
   cooperative: z
     .object({
@@ -51,6 +55,17 @@ const pointSchema = z.object({
     .nullish(),
 });
 type PublicPoint = z.infer<typeof pointSchema>;
+
+function parsePoints(items: unknown[]): PublicPoint[] {
+  return items.flatMap((item) => {
+    const parsed = pointSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function confirmedAt(point: PublicPoint) {
+  return (point.hoursConfirmedAt ?? point.updatedAt).slice(0, 10);
+}
 
 export class PointApiError extends Error {
   constructor(
@@ -72,7 +87,8 @@ async function request<T>(path: string, schema: z.ZodType<T>) {
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
     });
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     throw new PointApiError(
       'Não foi possível conectar à API de pontos de coleta.'
     );
@@ -139,18 +155,21 @@ async function list({ bounds, materials = [], city }: PointFilters) {
     );
     params.set('latitude', center.lat.toFixed(7));
     params.set('longitude', center.lng.toFixed(7));
-    // On a wider map, keep distance ordering without cutting off results at the API's 100 km limit.
     if (radius <= 100)
       params.set(
         'radius',
         (Math.max(1, Math.ceil(radius * 1000)) / 1000).toFixed(3)
       );
   }
-  return request('/collection-points?' + params, z.array(pointSchema));
+  const { data, headers } = await request(
+    '/collection-points?' + params,
+    z.array(z.unknown())
+  );
+  return { data: parsePoints(data), received: data.length, headers };
 }
 
 export async function searchPoints(filters: PointFilters = {}) {
-  const { data, headers } = await list(filters);
+  const { data, received, headers } = await list(filters);
   const query = normalize(filters.query?.trim() ?? '');
   const points = data
     .map(toCard)
@@ -164,8 +183,8 @@ export async function searchPoints(filters: PointFilters = {}) {
             )
           ).includes(query))
     );
-  const total = Number(headers.get('X-Total-Count') ?? data.length);
-  return { points, truncated: Number.isFinite(total) && total > data.length };
+  const total = Number(headers.get('X-Total-Count') ?? received);
+  return { points, truncated: Number.isFinite(total) && total > received };
 }
 
 export async function getPoints(filters: PointFilters = {}) {
@@ -181,19 +200,20 @@ export async function getPointById(id: string): Promise<PointDetails | null> {
     if (error instanceof PointApiError && error.status === 404) return null;
     throw error;
   }
-  const { data: hours } = await request(
-    path + '/operating-hours',
-    z.array(hourSchema)
-  );
   return {
     ...toCard(point),
     description: point.description ?? '',
     responsible: point.cooperative?.cooperativeName ?? '',
-    verification: { updatedAt: point.updatedAt.slice(0, 10) },
-    whatsapp: point.whatsappContact
-      ? { authorized: true, phone: point.whatsappContact.replace(/\D/g, '') }
-      : undefined,
-    schedule: schedule(hours),
+    verification: {
+      verified: true,
+      lastVerifiedAt: confirmedAt(point),
+      updatedAt: confirmedAt(point),
+    },
+    whatsapp:
+      point.showWhatsappContact && point.whatsappContact
+        ? { authorized: true, phone: point.whatsappContact.replace(/\D/g, '') }
+        : undefined,
+    schedule: schedule(point.hours),
     closedOnHolidays: false,
     acceptedItems: [],
     rules: [],
@@ -206,8 +226,8 @@ export async function getOutdatedPoints(
 ): Promise<OutdatedPoint[]> {
   const { data } = await list({});
   return data.flatMap((point) => {
-    const updatedAt = point.updatedAt.slice(0, 10);
-    return isOutdated(updatedAt, now)
+    const updatedAt = confirmedAt(point);
+    return (point.isOutdated ?? isOutdated(updatedAt, now))
       ? [
           {
             ...toCard(point),

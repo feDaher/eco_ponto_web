@@ -10,7 +10,7 @@ import { PointHours } from '@/components/point/PointHours';
 import { PointLocation } from '@/components/point/PointLocation';
 import { PointReviews } from '@/components/point/PointReviews';
 import { SuggestionForm } from '@/components/point/SuggestionForm';
-import { formatDate } from '@/lib/points';
+import { VerificationNotice } from '@/components/point/VerificationNotice';
 import { averageRating } from '@/lib/points';
 import { getPointById } from '@/services/api';
 import { ReviewApiError, listPointReviews } from '@/services/reviews';
@@ -149,9 +149,7 @@ export default async function PointPage({ params }: PointPageProps) {
 
       <div className="container mx-auto space-y-6 px-4 py-8 md:py-12">
         <PointHeader point={{ ...point, reviews }} />
-        <p className="text-sm text-slate-600">
-          Atualizado em {formatDate(point.verification.updatedAt)}
-        </p>
+        <VerificationNotice verification={point.verification} />
         <PointLocation point={point} />
         <PointAdditionalInfo info={point.additionalInfo} />
 
