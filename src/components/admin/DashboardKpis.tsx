@@ -65,7 +65,7 @@ export function DashboardKpis({ stats }: DashboardKpisProps) {
       <StatCard label="Usuários cadastrados" icon={Users}>
         <KpiValue
           value={number.format(stats.registeredUsers)}
-          unit="cidadãos e empresas"
+          unit="contas na plataforma"
           badge={`+${number.format(stats.newUsers)} novos`}
           note="neste período"
         />

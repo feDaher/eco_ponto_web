@@ -2,6 +2,8 @@ import { getByCategory, getByPoint, getSummary } from '@/services/reports';
 import type { DashboardStats } from '@/types/api';
 import type { ReportFiltersState } from '@/types/reports';
 
+const TOP_POINTS = 5;
+
 export async function getDashboardStats(
   token: string,
   filters: ReportFiltersState
@@ -20,7 +22,6 @@ export async function getDashboardStats(
   return {
     periodFrom: summary.filter.from,
     periodTo: summary.filter.to,
-    periodLabel: `${summary.filter.from} a ${summary.filter.to}`,
     activePoints: summary.activePoints.total,
     collectedKg: summary.totals.weightKg,
     collectedGrowth: summary.comparison.variationPercent,
@@ -35,13 +36,16 @@ export async function getDashboardStats(
       name: row.displayName,
       kg: row.weightKg,
     })),
-    topPoints: topPoints.map((row) => ({
-      id: row.collectionPointId,
-      name: row.name,
-      neighborhood: row.neighborhood,
-      city: row.city,
-      kg: row.weightKg,
-      percent: row.percentage,
-    })),
+    topPoints: [...topPoints]
+      .sort((a, b) => b.weightKg - a.weightKg)
+      .slice(0, TOP_POINTS)
+      .map((row) => ({
+        id: row.collectionPointId,
+        name: row.name,
+        neighborhood: row.neighborhood,
+        city: row.city,
+        kg: row.weightKg,
+        percent: row.percentage,
+      })),
   };
 }

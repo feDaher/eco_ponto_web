@@ -28,7 +28,7 @@ export function TopPoints({ points }: TopPointsProps) {
       aside={
         <span className="rounded-xl bg-surface-alt px-3 py-1.5 text-right">
           <span className="block text-[11px] font-semibold text-slate-500">
-            Total
+            Top 5
           </span>
           <span className="text-sm font-bold text-slate-800">
             {kg.format(totalKg)} kg

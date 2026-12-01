@@ -155,7 +155,6 @@ export type PointVolume = {
 export type DashboardStats = {
   periodFrom: string;
   periodTo: string;
-  periodLabel: string;
   activePoints: number;
   collectedKg: number;
   collectedGrowth: number | null;
