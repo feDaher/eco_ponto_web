@@ -74,8 +74,8 @@ export type ModerationReview = {
 };
 
 export type PointVerification = {
-  verified: boolean;
-  monitored: boolean;
+  verified?: boolean;
+  monitored?: boolean;
   lastVerifiedAt?: string;
   updatedAt: string;
 };
@@ -107,7 +107,7 @@ export type PointDetails = CollectionPoint & {
   schedule: OpeningHours[];
   closedOnHolidays: boolean;
   acceptedItems: AcceptedItem[];
-  capacity: PointCapacity;
+  capacity?: PointCapacity;
   rules: string[];
   reviews: Review[];
   coverage?: {
@@ -119,6 +119,7 @@ export type PointDetails = CollectionPoint & {
 };
 
 export type PointFilters = {
+  city?: string;
   bounds?: MapBounds;
   materials?: Material[];
   query?: string;
@@ -127,11 +128,6 @@ export type PointFilters = {
 export type CategoryVolume = {
   name: string;
   kg: number;
-};
-
-export type BinLevel = {
-  name: string;
-  fillPercent: number;
 };
 
 export type WasteCategory = {
@@ -148,19 +144,29 @@ export type OutdatedPoint = Pick<
   days: number | null;
 };
 
+export type PointVolume = {
+  id: string;
+  name: string;
+  neighborhood: string | null;
+  city: string;
+  kg: number;
+  percent: number;
+};
+
 export type DashboardStats = {
-  period: string;
+  periodFrom: string;
+  periodTo: string;
   activePoints: number;
-  activePointsGrowth: number;
   collectedKg: number;
-  collectedGrowth: number;
+  collectedGrowth: number | null;
+  disposals: number;
   registeredUsers: number;
   newUsers: number;
   traceability: number;
   co2SavedTons: number;
   treesEquivalent: number;
   categories: CategoryVolume[];
-  bins: BinLevel[];
+  topPoints: PointVolume[];
 };
 
 export type RequestCategory = 'community' | 'specialized' | 'retail';

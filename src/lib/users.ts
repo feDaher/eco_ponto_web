@@ -24,20 +24,18 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export const STATUS_LABELS: Record<ManagedUserStatus, string> = {
   active: 'Ativo',
-  pending: 'Pendente',
   blocked: 'Bloqueado',
 };
 
 export const SORT_LABELS: Record<UserSort, string> = {
-  recent: 'Mais recentes',
+  recent: 'Padrão da lista',
   status: 'Ativos primeiro',
   name: 'A–Z',
 };
 
 const STATUS_WEIGHT: Record<ManagedUserStatus, number> = {
   active: 0,
-  pending: 1,
-  blocked: 2,
+  blocked: 1,
 };
 
 function normalize(value: string) {
@@ -50,27 +48,28 @@ function normalize(value: string) {
 export function filterUsers(users: ManagedUser[], filters: UserFilters) {
   const query = normalize(filters.query.trim());
 
-  return users
-    .filter((user) => {
-      const matchesQuery =
-        !query ||
-        [user.name, user.email, user.identification, user.title].some((field) =>
-          normalize(field).includes(query)
-        );
-      const matchesRole = filters.role === 'all' || user.role === filters.role;
-      const matchesStatus =
-        filters.status === 'all' || user.status === filters.status;
+  const filtered = users.filter((user) => {
+    const matchesQuery =
+      !query ||
+      [user.name, user.email].some((field) => normalize(field).includes(query));
+    const matchesRole = filters.role === 'all' || user.role === filters.role;
+    const matchesStatus =
+      filters.status === 'all' || user.status === filters.status;
 
-      return matchesQuery && matchesRole && matchesStatus;
-    })
-    .sort((a, b) => {
-      if (filters.sort === 'name') return a.name.localeCompare(b.name, 'pt-BR');
-      if (filters.sort === 'status') {
-        const byStatus = STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status];
-        if (byStatus !== 0) return byStatus;
-      }
-      return b.createdAt.localeCompare(a.createdAt);
-    });
+    return matchesQuery && matchesRole && matchesStatus;
+  });
+
+  if (filters.sort === 'name') {
+    return [...filtered].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
+  if (filters.sort === 'status') {
+    return [...filtered].sort(
+      (a, b) => STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status]
+    );
+  }
+
+  return filtered;
 }
 
 export function getPageNumbers(current: number, total: number) {
@@ -101,8 +100,7 @@ export function buildUsersReportHtml(users: ManagedUser[], generatedAt: Date) {
       [
         user.name,
         user.email,
-        `${ROLE_LABELS[user.role]} · ${user.title}`,
-        user.unit,
+        ROLE_LABELS[user.role],
         STATUS_LABELS[user.status],
       ]
         .map((cell) => `<td>${escapeHtml(cell)}</td>`)
@@ -129,7 +127,7 @@ th { background: #f8fafc; font-size: 10px; text-transform: uppercase; color: #47
 <h1>Relatório de usuários</h1>
 <p>Gerado em ${escapeHtml(generatedAt.toLocaleString('pt-BR'))} · ${users.length} registros</p>
 <table>
-<thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Unidade</th><th>Situação</th></tr></thead>
+<thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th></tr></thead>
 <tbody>${rows}</tbody>
 </table>
 </body>

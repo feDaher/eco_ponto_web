@@ -11,16 +11,12 @@ import { PointLocation } from '@/components/point/PointLocation';
 import { PointReviews } from '@/components/point/PointReviews';
 import { SuggestionForm } from '@/components/point/SuggestionForm';
 import { VerificationNotice } from '@/components/point/VerificationNotice';
-import { averageRating, publicReviews } from '@/lib/points';
-import { getPointBySlug } from '@/services/api';
-import {
-  ReviewApiError,
-  isApiPointId,
-  listPointReviews,
-} from '@/services/reviews';
+import { averageRating } from '@/lib/points';
+import { getPointById } from '@/services/api';
+import { ReviewApiError, listPointReviews } from '@/services/reviews';
 import type { PointDetails, Review, Weekday } from '@/types/api';
 
-const getPoint = cache(getPointBySlug);
+const getPoint = cache(getPointById);
 
 const SCHEMA_DAYS: Record<Weekday, string> = {
   0: 'Sunday',
@@ -37,7 +33,9 @@ type PointPageProps = {
 };
 
 function getDescription(point: PointDetails) {
-  return `${point.description} Endereço: ${point.address} - ${point.neighborhood}, ${point.city}.`;
+  return [point.description, point.address, point.neighborhood, point.city]
+    .filter(Boolean)
+    .join(', ');
 }
 
 type LoadedReviews = {
@@ -47,10 +45,6 @@ type LoadedReviews = {
 };
 
 async function loadReviews(point: PointDetails): Promise<LoadedReviews> {
-  if (!isApiPointId(point.id)) {
-    return { reviews: publicReviews(point.reviews), error: null, live: false };
-  }
-
   try {
     return {
       reviews: await listPointReviews(point.id),
@@ -154,7 +148,7 @@ export default async function PointPage({ params }: PointPageProps) {
       />
 
       <div className="container mx-auto space-y-6 px-4 py-8 md:py-12">
-        <PointHeader point={point} />
+        <PointHeader point={{ ...point, reviews }} />
         <VerificationNotice verification={point.verification} />
         <PointLocation point={point} />
         <PointAdditionalInfo info={point.additionalInfo} />
@@ -164,7 +158,9 @@ export default async function PointPage({ params }: PointPageProps) {
             schedule={point.schedule}
             closedOnHolidays={point.closedOnHolidays}
           />
-          <PointCapacityRules capacity={point.capacity} rules={point.rules} />
+          {point.capacity && (
+            <PointCapacityRules capacity={point.capacity} rules={point.rules} />
+          )}
         </div>
 
         <AcceptedItems
