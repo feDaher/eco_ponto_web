@@ -17,7 +17,10 @@ export function ReceiptForm() {
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const categories = (selectedPoint?.categories ?? [])
-    .filter((category) => category.approvalStatus === 'APPROVED')
+    .filter(
+      (category) =>
+        category.approvalStatus === 'APPROVED' && category.isAccepting
+    )
     .map((category) => ({
       id: category.categoryId,
       value: category.code,

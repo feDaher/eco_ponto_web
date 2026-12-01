@@ -1,20 +1,58 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Gauge, MapPinCheck, Scale, TrendingUp } from 'lucide-react';
+import {
+  Gauge,
+  MapPinCheck,
+  Scale,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 import { StatCard } from '@/components/ui/StatCard';
 import { useAuth } from '@/context/AuthContext';
-import { collectorStats } from '@/data/mockCollector';
 import { cn } from '@/lib/utils';
 import {
   CollectorMaterialsError,
   getCollectionPointMaterials,
 } from '@/services/collectorMaterials';
+import { DisposalApiError, listReceivedDisposals } from '@/services/disposals';
+import { ReportApiError, getSummary } from '@/services/reports';
 import type { PointStatus } from '@/types/api';
 import type { CollectionPointMaterialTotals } from '@/types/collectorMaterials';
+import type { ReportFiltersState } from '@/types/reports';
 import { useCollector } from './collectorContext';
 
 const kg = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+
+const dateFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+const dateTimeFormat = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const isoDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+});
+
+type MonthlyState =
+  | { pointId: string; status: 'error'; message: string }
+  | {
+      pointId: string;
+      status: 'ready';
+      weightKg: number;
+      variationPercent: number | null;
+      lastReceivedAt: string | null;
+    };
 
 type CapacityState =
   | { pointId: string; status: 'error'; message: string }
@@ -24,12 +62,10 @@ function clampPercent(value: number) {
   return Math.max(0, Math.min(Math.round(value), 100));
 }
 
-const dateFormat = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-});
+function currentMonth(): ReportFiltersState {
+  const today = isoDate.format(new Date());
+  return { from: `${today.slice(0, 7)}-01`, to: today };
+}
 
 const MAP_STATUS: Record<
   PointStatus,
@@ -65,10 +101,52 @@ const MAP_STATUS: Record<
 export function CollectorStats() {
   const { token, logout } = useAuth();
   const { loading, selectedPoint: point } = useCollector();
-  const { monthlyKg, monthlyGrowth } = collectorStats;
+  const pointId = point?.id ?? null;
+  const [monthlyState, setMonthlyState] = useState<MonthlyState | null>(null);
   const [capacityState, setCapacityState] = useState<CapacityState | null>(
     null
   );
+
+  useEffect(() => {
+    if (!token || !pointId) return;
+    let active = true;
+
+    Promise.all([
+      getSummary(token, currentMonth()),
+      listReceivedDisposals(token, {
+        collectionPointId: pointId,
+        page: 1,
+        pageSize: 1,
+      }),
+    ])
+      .then(([summary, last]) => {
+        if (!active) return;
+        setMonthlyState({
+          pointId,
+          status: 'ready',
+          weightKg: summary.totals.weightKg,
+          variationPercent: summary.comparison.variationPercent,
+          lastReceivedAt: last.items[0]?.disposedAt ?? null,
+        });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const known =
+          cause instanceof ReportApiError || cause instanceof DisposalApiError;
+        if (known && cause.status === 401) logout();
+        setMonthlyState({
+          pointId,
+          status: 'error',
+          message: known
+            ? cause.message
+            : 'Não foi possível carregar o total do mês.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token, pointId, logout]);
 
   useEffect(() => {
     if (!token || !point) return;
@@ -104,6 +182,7 @@ export function CollectorStats() {
     };
   }, [token, point, logout]);
 
+  const monthly = monthlyState?.pointId === pointId ? monthlyState : null;
   const capacity =
     point && capacityState?.pointId === point.id ? capacityState : null;
   const totals = capacity?.status === 'ready' ? capacity.totals : null;
@@ -124,16 +203,40 @@ export function CollectorStats() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <StatCard label="Total recebido (mês)" icon={Scale}>
-        <div>
-          <p className="text-2xl font-extrabold tracking-tight text-slate-800">
-            {kg.format(monthlyKg)}{' '}
-            <span className="text-base font-semibold text-brand-muted">kg</span>
+        {monthly?.status === 'error' ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {monthly.message}
           </p>
-          <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand">
-            <TrendingUp aria-hidden="true" className="size-3" />+{monthlyGrowth}
-            % vs. mês anterior
+        ) : !monthly ? (
+          <p className="text-sm text-slate-500" aria-busy="true">
+            Carregando recebimentos…
           </p>
-        </div>
+        ) : (
+          <div>
+            <p className="text-2xl font-extrabold tracking-tight text-slate-800">
+              {kg.format(monthly.weightKg)}{' '}
+              <span className="text-base font-semibold text-brand-muted">
+                kg
+              </span>
+            </p>
+            <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand">
+              {monthly.variationPercent !== null &&
+              monthly.variationPercent < 0 ? (
+                <TrendingDown aria-hidden="true" className="size-3" />
+              ) : (
+                <TrendingUp aria-hidden="true" className="size-3" />
+              )}
+              {monthly.variationPercent === null
+                ? 'Sem base no período anterior'
+                : `${monthly.variationPercent > 0 ? '+' : ''}${percent.format(monthly.variationPercent)}% vs. período anterior`}
+            </p>
+            <p className="mt-1 text-xs text-brand-muted">
+              {monthly.lastReceivedAt
+                ? `Último recebimento em ${dateTimeFormat.format(new Date(monthly.lastReceivedAt))}`
+                : 'Nenhum recebimento ainda.'}
+            </p>
+          </div>
+        )}
       </StatCard>
 
       <StatCard label="Capacidade central" icon={Gauge}>
