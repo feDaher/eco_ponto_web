@@ -24,7 +24,8 @@ export function PrivacyCard({ onDownload }: PrivacyCardProps) {
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Seus dados são tratados conforme a Lei Geral de Proteção de Dados (LGPD)
         e usados só para operar a rede de coleta. Você pode baixar uma cópia do
-        que guardamos sobre você a qualquer momento.
+        que guardamos sobre você a qualquer momento, em JSON: o formato
+        estruturado que a LGPD prevê para levar seus dados a outro serviço.
       </p>
       <button
         type="button"
@@ -35,7 +36,7 @@ export function PrivacyCard({ onDownload }: PrivacyCardProps) {
         )}
       >
         <Download aria-hidden="true" />
-        Baixar meus dados
+        Baixar meus dados (JSON)
       </button>
     </section>
   );
