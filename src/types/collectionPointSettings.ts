@@ -42,6 +42,7 @@ export type CollectionPointConfiguration = {
   hoursConfirmedAt: string;
   isOutdated: boolean;
   wasteCategories: string[];
+  pendingCategories?: string[];
   cooperative?: CooperativeDetails;
 };
 
