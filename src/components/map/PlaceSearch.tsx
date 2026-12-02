@@ -36,6 +36,7 @@ type PlaceSearchProps = {
   biasCenter?: LatLng;
   onPlaceSelect: (place: PlaceResult) => void;
   onPointSelect: (point: CollectionPoint) => void;
+  onReset: () => void;
 };
 
 const MIN_CHARS = 3;
@@ -45,6 +46,7 @@ export function PlaceSearch({
   biasCenter,
   onPlaceSelect,
   onPointSelect,
+  onReset,
 }: PlaceSearchProps) {
   const listId = useId();
 
@@ -170,16 +172,31 @@ export function PlaceSearch({
     }
 
     const text = input.trim();
-    if (!text) return;
-
     setIsOpen(false);
     cancelPendingSuggestions();
+
+    if (!text) {
+      setNotFound(false);
+      onReset();
+      return;
+    }
+
     if (text.length < MIN_CHARS) {
       setNotFound(true);
       return;
     }
 
     setIsLoading(true);
+    const [point] = await getPoints({ query: text }).catch(
+      (): CollectionPoint[] => []
+    );
+    if (point) {
+      setIsLoading(false);
+      setInput(point.name);
+      onPointSelect(point);
+      return;
+    }
+
     const [first] = await fetchSuggestions(text, biasCenter);
     if (!first) {
       sessionRef.current = undefined;
@@ -206,6 +223,7 @@ export function PlaceSearch({
 
   function clear() {
     handleChange('');
+    onReset();
   }
 
   const activeOption = options[activeIndex];

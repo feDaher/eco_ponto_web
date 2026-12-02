@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ROUTES } from '@/lib/routes';
-import { DEFAULT_CENTER, distanceKm } from '@/lib/geo';
+import { DEFAULT_CENTER, DEFAULT_ZOOM, distanceKm } from '@/lib/geo';
 import { getPoints } from '@/services/api';
 import { FilterChip } from '@/components/map/FilterChip';
 import { GoogleMapsProvider } from '@/components/map/GoogleMapsProvider';
@@ -115,6 +115,12 @@ function MapPreview() {
     else moveTo(place.location, 15);
   }
 
+  function resetPreview() {
+    setSearched(null);
+    setSelectedId(null);
+    moveTo(DEFAULT_CENTER, DEFAULT_ZOOM);
+  }
+
   function focusPoint(point: CollectionPoint) {
     setSelectedId(point.id);
     moveTo(point, 16);
@@ -135,6 +141,7 @@ function MapPreview() {
             biasCenter={DEFAULT_CENTER}
             onPlaceSelect={handlePlaceSelect}
             onPointSelect={focusPoint}
+            onReset={resetPreview}
           />
         </div>
 

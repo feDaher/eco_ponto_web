@@ -11,7 +11,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { boundsCenter, DEFAULT_CENTER, distanceKm } from '@/lib/geo';
+import {
+  boundsCenter,
+  DEFAULT_CENTER,
+  DEFAULT_ZOOM,
+  distanceKm,
+} from '@/lib/geo';
 import { MATERIAL_IDS, MATERIALS } from '@/lib/materials';
 import { searchPoints } from '@/services/api';
 import { FilterChip } from './FilterChip';
@@ -20,6 +25,8 @@ import { PointCard } from './PointCard';
 import { POINTS_MAP_ID, PointsMap } from './PointsMap';
 import { useUserLocation } from './useUserLocation';
 import type { CollectionPoint, MapBounds, Material } from '@/types/api';
+
+const NEAR_YOU = 'Perto de você';
 
 function sameBounds(a: MapBounds, b: MapBounds) {
   const eps = 1e-6;
@@ -150,13 +157,40 @@ export function PointsExplorer() {
   function handlePointSelect(point: CollectionPoint) {
     setAreaLabel(null);
     setMobileView('map');
-    focusPoint(point);
+    setSelectedId(point.id);
+    if (!map) return;
+    autoSearchRef.current = true;
+    map.panTo(point);
+    map.setZoom(Math.max(map.getZoom() ?? 0, 16));
+  }
+
+  function resetSearch() {
+    setAreaLabel(null);
+    setSelectedId(null);
+    if (!map) {
+      search(null, materials);
+      return;
+    }
+    const center = map.getCenter();
+    const atDefault =
+      center !== undefined &&
+      Math.abs(center.lat() - DEFAULT_CENTER.lat) < 1e-6 &&
+      Math.abs(center.lng() - DEFAULT_CENTER.lng) < 1e-6 &&
+      map.getZoom() === DEFAULT_ZOOM;
+    if (atDefault && mapBounds) {
+      setSearchBounds(mapBounds);
+      search(mapBounds, materials);
+      return;
+    }
+    autoSearchRef.current = true;
+    map.panTo(DEFAULT_CENTER);
+    map.setZoom(DEFAULT_ZOOM);
   }
 
   async function locateUser() {
     const location = await locate();
     if (!location) return;
-    setAreaLabel('Perto de você');
+    setAreaLabel(NEAR_YOU);
     if (map) {
       autoSearchRef.current = true;
       map.panTo(location);
@@ -170,6 +204,8 @@ export function PointsExplorer() {
   const sortedPoints = points
     .map((point) => ({ point, distance: distanceKm(origin, point) }))
     .sort((a, b) => a.distance - b.distance);
+  const nearYouEmpty =
+    areaLabel === NEAR_YOU && !isLoading && points.length === 0;
 
   const showSearchHere =
     mapBounds !== null &&
@@ -184,6 +220,7 @@ export function PointsExplorer() {
             biasCenter={mapBounds ? boundsCenter(mapBounds) : DEFAULT_CENTER}
             onPlaceSelect={handlePlaceSelect}
             onPointSelect={handlePointSelect}
+            onReset={resetSearch}
           />
         </div>
         <button
@@ -291,6 +328,19 @@ export function PointsExplorer() {
                 />
               ))}
             </ul>
+          ) : nearYouEmpty && !loadError ? (
+            <div className="rounded-2xl bg-surface-alt p-6 text-center text-sm text-slate-600">
+              Não há pontos de coleta perto de você.
+              <br />
+              Por enquanto, o EcoPonto atende Manhuaçu e região.
+              <button
+                type="button"
+                onClick={resetSearch}
+                className="mt-3 block w-full cursor-pointer font-semibold text-brand hover:underline"
+              >
+                Ver os pontos de Manhuaçu
+              </button>
+            </div>
           ) : points.length === 0 && !loadError ? (
             <div className="rounded-2xl bg-surface-alt p-6 text-center text-sm text-slate-600">
               Nenhum ponto de coleta aqui.
@@ -303,7 +353,7 @@ export function PointsExplorer() {
                 <PointCard
                   key={point.id}
                   point={point}
-                  distance={distance}
+                  distance={userLocation ? distance : undefined}
                   isActive={point.id === selectedId || point.id === hoveredId}
                   onHover={setHoveredId}
                   onClick={() => {
