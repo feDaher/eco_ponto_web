@@ -21,6 +21,13 @@ export const ROUTES = {
   collectorMaterials: '/collector/materials',
   collectorSettings: '/collector/settings',
   point: (slug: string) => `/points/${slug}`,
+  about: '/sobre',
+  partners: '/cooperativas',
+  contact: '/contato',
+  privacy: '/privacidade',
+  terms: '/termos',
+  cookies: '/cookies',
+  lgpd: '/lgpd',
 } as const;
 
 // Âncoras das seções da home (usadas em `id` e nos links `#...`)
