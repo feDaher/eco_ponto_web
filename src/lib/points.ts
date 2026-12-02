@@ -112,3 +112,15 @@ export function formatQuantity(value: number, unit: QuantityUnit) {
 export function pluralize(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+export function formatAddress(
+  point: { address: string; neighborhood?: string; city?: string },
+  withCity = false
+) {
+  return [
+    [point.address, point.neighborhood].filter(Boolean).join(' - '),
+    withCity ? point.city : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}

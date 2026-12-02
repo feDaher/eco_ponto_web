@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { GuideCategoryNav } from '@/components/education/GuideCategoryNav';
 import { GuideCta } from '@/components/education/GuideCta';
 import { GuideFaq } from '@/components/education/GuideFaq';
@@ -64,14 +64,17 @@ export default async function EducationCategoryPage({
 
   const [categories, points] = await Promise.all([
     getGuideCategories(),
-    getPoints({ materials: [guide.material] }),
+    getPoints({ materials: [guide.material] }).catch((error: unknown) => {
+      unstable_rethrow(error);
+      return null;
+    }),
   ]);
 
   return (
     <div className="bg-surface">
       <div className="container mx-auto space-y-12 px-4 py-8 md:py-12">
         <GuideCategoryNav categories={categories} activeSlug={guide.slug} />
-        <GuideHeader guide={guide} pointCount={points.length} />
+        <GuideHeader guide={guide} pointCount={points?.length ?? 0} />
         <GuideSteps steps={guide.steps} />
         <GuideSorting sorting={guide.sorting} />
         <GuideImpact impact={guide.impact} />

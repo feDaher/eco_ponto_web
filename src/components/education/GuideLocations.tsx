@@ -7,7 +7,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import { getDirectionsUrl } from '@/lib/geo';
-import { pluralize } from '@/lib/points';
+import { formatAddress, pluralize } from '@/lib/points';
 import { GUIDE_SECTIONS, ROUTES } from '@/lib/routes';
 import { GuideHeading } from '@/components/education/GuideHeading';
 import type { CollectionPoint } from '@/types/api';
@@ -22,9 +22,7 @@ function GuidePointCard({ point }: { point: CollectionPoint }) {
 
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="font-semibold text-slate-900">{point.name}</h3>
-        <p className="text-sm text-slate-600">
-          {point.address} - {point.neighborhood}, {point.city}
-        </p>
+        <p className="text-sm text-slate-600">{formatAddress(point, true)}</p>
         <p className="flex items-center gap-1.5 text-xs font-medium text-brand">
           <Clock aria-hidden="true" className="size-3.5" />
           {point.hours}
@@ -57,7 +55,7 @@ function GuidePointCard({ point }: { point: CollectionPoint }) {
 
 type GuideLocationsProps = {
   heading: GuideSectionHeading;
-  points: CollectionPoint[];
+  points: CollectionPoint[] | null;
 };
 
 export function GuideLocations({ heading, points }: GuideLocationsProps) {
@@ -72,7 +70,15 @@ export function GuideLocations({ heading, points }: GuideLocationsProps) {
       <GuideHeading id={headingId} {...heading} />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[2fr_1fr]">
-        {points.length > 0 ? (
+        {points === null ? (
+          <p
+            role="status"
+            className="rounded-3xl border border-dashed border-slate-200 bg-card p-6 text-sm text-slate-600"
+          >
+            Não foi possível carregar os pontos de coleta agora. Tente de novo
+            em instantes ou abra o mapa interativo.
+          </p>
+        ) : points.length > 0 ? (
           <ul className="space-y-4">
             {points.map((point) => (
               <GuidePointCard key={point.id} point={point} />
@@ -93,9 +99,11 @@ export function GuideLocations({ heading, points }: GuideLocationsProps) {
             Veja todos no mapa
           </h3>
           <p className="text-sm text-slate-600">
-            {pluralize(points.length, 'ponto aceita', 'pontos aceitam')} este
-            material. No mapa interativo você filtra por material, busca pelo
-            seu endereço e vê a distância até cada ponto.
+            {points
+              ? `${pluralize(points.length, 'ponto aceita', 'pontos aceitam')} este material. `
+              : ''}
+            No mapa interativo você filtra por material, busca pelo seu endereço
+            e vê a distância até cada ponto.
           </p>
           <Link
             href={ROUTES.map}

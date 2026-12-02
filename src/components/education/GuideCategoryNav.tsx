@@ -28,14 +28,18 @@ export function GuideCategoryNav({
                 )}
               />
               {label}
-              <span
-                className={cn(
-                  'rounded-full px-2.5 py-0.5 text-xs font-medium',
-                  isActive ? 'bg-white/20 text-white' : 'bg-card text-slate-600'
-                )}
-              >
-                {pluralize(pointCount, 'ponto', 'pontos')}
-              </span>
+              {pointCount !== null && (
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-card text-slate-600'
+                  )}
+                >
+                  {pluralize(pointCount, 'ponto', 'pontos')}
+                </span>
+              )}
             </>
           );
           const pillClasses = cn(

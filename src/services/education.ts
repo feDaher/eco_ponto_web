@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation';
 import { mockGuides } from '@/data/mockGuides';
 import { getPoints } from '@/services/api';
 import type { DisposalGuide, GuideCategory } from '@/types/education';
@@ -16,14 +17,19 @@ export async function getGuideCategories(): Promise<GuideCategory[]> {
   return Promise.all(
     mockGuides.map(
       async ({ slug, label, icon, description, readingMinutes, material }) => {
-        const points = await getPoints({ materials: [material] });
+        const points = await getPoints({ materials: [material] }).catch(
+          (error: unknown) => {
+            unstable_rethrow(error);
+            return null;
+          }
+        );
         return {
           slug,
           label,
           icon,
           description,
           readingMinutes,
-          pointCount: points.length,
+          pointCount: points ? points.length : null,
         };
       }
     )

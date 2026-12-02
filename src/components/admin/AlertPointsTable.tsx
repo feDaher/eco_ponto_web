@@ -10,7 +10,7 @@ import {
   formatWeekdays,
 } from '@/components/admin/PointHoursForm';
 import { MATERIAL_IDS, MATERIALS } from '@/lib/materials';
-import { OUTDATED_AFTER_DAYS, formatDate } from '@/lib/points';
+import { OUTDATED_AFTER_DAYS, formatAddress, formatDate } from '@/lib/points';
 import { ROUTES } from '@/lib/routes';
 import { cn } from '@/lib/utils';
 import type { Material, OutdatedPoint } from '@/types/api';
@@ -130,7 +130,7 @@ export function AlertPointsTable({ initialPoints }: AlertPointsTableProps) {
                       {point.name}
                     </Link>
                     <p className="text-xs text-slate-500">
-                      {point.address} - {point.neighborhood}
+                      {formatAddress(point)}
                     </p>
                     <p className="text-xs text-slate-500">
                       {point.materials

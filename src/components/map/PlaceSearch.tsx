@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, MapPin, Recycle, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatAddress } from '@/lib/points';
 import { getPoints } from '@/services/api';
 import {
   createSessionToken,
@@ -98,7 +99,7 @@ export function PlaceSearch({
         kind: 'point',
         id: `point-${point.id}`,
         label: point.name,
-        detail: `${point.address} - ${point.neighborhood}`,
+        detail: formatAddress(point),
         point,
       })),
       ...suggestions.map((suggestion): Option => ({
