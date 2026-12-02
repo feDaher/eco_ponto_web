@@ -461,11 +461,20 @@ function CollectionPointSettings() {
     setFormError('');
     setNotice('');
     try {
-      const saved = await saveCollectionPoint(
+      const response = await saveCollectionPoint(
         token,
         input,
         selectedId ?? undefined
       );
+      const saved = {
+        ...response,
+        pendingCategories: response.wasteCategories.filter(
+          (name) =>
+            selectedPoint?.pendingCategories?.includes(name) ||
+            (selectedPoint?.status === 'APPROVED' &&
+              !selectedPoint.wasteCategories.includes(name))
+        ),
+      };
       const updatedPoints = selectedId
         ? points.map((point) =>
             point.id === saved.id
@@ -886,6 +895,12 @@ function CollectionPointSettings() {
                     Selecione todos os materiais recebidos
                   </span>
                 </div>
+                {selectedPoint?.status === 'APPROVED' && (
+                  <p className="text-xs text-slate-500">
+                    Materiais novos passam pela análise da administração antes
+                    de aparecer no mapa.
+                  </p>
+                )}
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {categories.map((category) => (
                     <label
@@ -906,6 +921,13 @@ function CollectionPointSettings() {
                             category.description ??
                             category.name}
                         </span>
+                        {selectedPoint?.pendingCategories?.includes(
+                          category.name
+                        ) && (
+                          <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                            Em análise
+                          </span>
+                        )}
                         {category.description &&
                           category.description !==
                             CategoryLabels[category.name] && (

@@ -140,12 +140,12 @@ export function ReportSummaryCards({
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Postos Ativos Monitorados
+              Pontos Ativos Monitorados
             </p>
             <p className="mt-2 text-3xl font-bold text-slate-900">
               {activePoints.total}
               <span className="ml-1 text-sm font-medium text-slate-500">
-                {activePoints.total === 1 ? 'posto' : 'postos'}
+                {activePoints.total === 1 ? 'ponto' : 'pontos'}
               </span>
             </p>
           </div>

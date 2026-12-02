@@ -9,11 +9,13 @@ import {
   ImageIcon,
   Leaf,
   MapPin,
+  Navigation,
   Package,
   Phone,
   UserRound,
   X,
 } from 'lucide-react';
+import { formatCoordinates, getMapUrl } from '@/lib/geo';
 import { MATERIALS } from '@/lib/materials';
 import { CATEGORIES, formatSubmittedAt } from '@/lib/moderation';
 import { cn } from '@/lib/utils';
@@ -237,12 +239,38 @@ export function PointRequestCard({
                 <DetailItem
                   icon={Building2}
                   label="CNPJ"
-                  value={request.cnpj ?? 'Não informado'}
+                  value={
+                    request.cnpj ?? 'Não informado (cadastro sem cooperativa)'
+                  }
                 />
                 <DetailItem
                   icon={MapPin}
                   label="Endereço completo"
                   value={fullAddress}
+                />
+                <DetailItem
+                  icon={Navigation}
+                  label="Coordenadas"
+                  value={
+                    Number.isFinite(request.lat) &&
+                    Number.isFinite(request.lng) ? (
+                      <>
+                        <span className="tabular-nums">
+                          {formatCoordinates(request)}
+                        </span>{' '}
+                        <a
+                          href={getMapUrl(request)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-brand hover:underline"
+                        >
+                          Ver no mapa
+                        </a>
+                      </>
+                    ) : (
+                      'Não informadas'
+                    )
+                  }
                 />
               </div>
 

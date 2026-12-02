@@ -40,3 +40,17 @@ export function boundsCenter(b: MapBounds): LatLng {
 export function getDirectionsUrl({ lat, lng }: LatLng) {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 }
+
+export function getMapUrl({ lat, lng }: LatLng) {
+  const params = new URLSearchParams({ api: '1', query: `${lat},${lng}` });
+  return `https://www.google.com/maps/search/?${params}`;
+}
+
+const coordinateFormat = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 6,
+  maximumFractionDigits: 6,
+});
+
+export function formatCoordinates({ lat, lng }: LatLng) {
+  return `${coordinateFormat.format(lat)}, ${coordinateFormat.format(lng)}`;
+}

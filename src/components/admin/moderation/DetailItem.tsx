@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 type DetailItemProps = {
   icon: LucideIcon;
   label: string;
-  value: string;
+  value: React.ReactNode;
 };
 
 export function DetailItem({ icon: Icon, label, value }: DetailItemProps) {

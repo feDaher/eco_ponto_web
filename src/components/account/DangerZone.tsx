@@ -3,15 +3,39 @@
 import { useState } from 'react';
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
+import type { UserRole } from '@/types/user';
+
+const COPY: Record<UserRole, { summary: string; detail: string }> = {
+  CITIZEN: {
+    summary:
+      'A exclusão é permanente: seus dados pessoais são apagados e os pontos acumulados não podem ser recuperados.',
+    detail:
+      'Seu nome, e-mail e telefone serão apagados e você não poderá mais entrar. Os descartes que você registrou continuam nas estatísticas da cidade, sem identificar você.',
+  },
+  COLLECTOR: {
+    summary:
+      'A exclusão é permanente: seus dados pessoais são apagados e você perde o acesso ao painel do coletor.',
+    detail:
+      'Seu nome, e-mail e telefone serão apagados e você não poderá mais entrar. Os pontos de coleta e os recebimentos registrados continuam na plataforma, sem identificar você.',
+  },
+  ADMIN: {
+    summary:
+      'A exclusão é permanente: seus dados pessoais são apagados e você perde o acesso ao painel administrativo.',
+    detail:
+      'Seu nome, e-mail e telefone serão apagados e você não poderá mais entrar. As decisões de moderação continuam na auditoria, sem identificar você. É preciso haver outro administrador ativo.',
+  },
+};
 
 const DANGER_BUTTON =
   'inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600';
 
 type DangerZoneProps = {
+  role: UserRole;
   onConfirm: () => Promise<void>;
 };
 
-export function DangerZone({ onConfirm }: DangerZoneProps) {
+export function DangerZone({ role, onConfirm }: DangerZoneProps) {
+  const copy = COPY[role];
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -28,8 +52,7 @@ export function DangerZone({ onConfirm }: DangerZoneProps) {
         Zona de perigo
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-red-900 dark:text-red-200">
-        A exclusão da conta é permanente e remove seu histórico de descartes,
-        pontos acumulados e comprovantes.
+        {copy.summary}
       </p>
       <button
         type="button"
@@ -49,9 +72,8 @@ export function DangerZone({ onConfirm }: DangerZoneProps) {
           onClose={() => setOpen(false)}
         >
           <p className="mt-4 text-sm leading-relaxed text-slate-600">
-            Todo o seu histórico de descartes, pontos e comprovantes será
-            apagado. Se quiser guardar uma cópia, use &quot;Baixar meus
-            dados&quot; antes de continuar.
+            {copy.detail} Se quiser guardar uma cópia dos seus dados, use
+            &quot;Baixar meus dados&quot; antes de continuar.
           </p>
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button

@@ -96,6 +96,17 @@ function isCategoryList(value: unknown): value is CollectionPointCategory[] {
   );
 }
 
+function pendingCategories(value: Record<string, unknown>): string[] {
+  if (!Array.isArray(value.categoryApprovals)) return [];
+  return value.categoryApprovals.flatMap((item: unknown) =>
+    isRecord(item) &&
+    item.approvalStatus === 'PENDING' &&
+    typeof item.name === 'string'
+      ? [item.name]
+      : []
+  );
+}
+
 export async function getMyCollectionPoints(
   token: string
 ): Promise<CollectionPointConfiguration[]> {
@@ -105,7 +116,10 @@ export async function getMyCollectionPoints(
       'O servidor retornou uma lista de pontos inválida.'
     );
   }
-  return value;
+  return value.map((point) => ({
+    ...point,
+    pendingCategories: pendingCategories(point),
+  }));
 }
 
 export async function getCollectionPointCategories(

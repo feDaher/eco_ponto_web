@@ -258,7 +258,7 @@ function AccountProfileContent({
               onRetry={retrySummary}
             />
             <PrivacyCard onDownload={downloadData} />
-            <DangerZone onConfirm={removeAccount} />
+            <DangerZone role={user.role} onConfirm={removeAccount} />
             <AppInfo version={version} />
           </div>
 

@@ -8,7 +8,6 @@ type FooterGroup = {
   links: NavItem[];
 };
 
-// TODO: as páginas institucionais e legais ainda não existem (retornam 404)
 const footerGroups: FooterGroup[] = [
   {
     title: 'Navegação',
@@ -22,9 +21,9 @@ const footerGroups: FooterGroup[] = [
   {
     title: 'Institucional',
     links: [
-      { label: 'Sobre a Iniciativa', href: '/sobre' },
-      { label: 'Cooperativas Parceiras', href: '/cooperativas' },
-      { label: 'Fale Conosco', href: '/contato' },
+      { label: 'Sobre a Iniciativa', href: ROUTES.about },
+      { label: 'Cooperativas Parceiras', href: ROUTES.partners },
+      { label: 'Fale Conosco', href: ROUTES.contact },
       // Oculto a pedido do Felipe, descomentar se formos utilizar
       // { label: 'Relatório de Sustentabilidade', href: '/relatorio' },
     ],
@@ -32,10 +31,10 @@ const footerGroups: FooterGroup[] = [
   {
     title: 'Legal',
     links: [
-      { label: 'Política de Privacidade', href: '/privacidade' },
-      { label: 'Termos de Uso', href: '/termos' },
-      { label: 'Política de Cookies', href: '/cookies' },
-      { label: 'Conformidade LGPD', href: '/lgpd' },
+      { label: 'Política de Privacidade', href: ROUTES.privacy },
+      { label: 'Termos de Uso', href: ROUTES.terms },
+      { label: 'Política de Cookies', href: ROUTES.cookies },
+      { label: 'Conformidade LGPD', href: ROUTES.lgpd },
     ],
   },
 ];
