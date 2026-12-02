@@ -217,7 +217,7 @@ function MapPreview() {
             {userLocation.error && (
               <p
                 role="alert"
-                className="rounded-lg bg-card/95 px-3 py-1 text-[11px] text-red-600 dark:text-red-400 shadow-sm"
+                className="max-w-xs rounded-lg bg-card/95 px-3 py-1 text-[11px] text-red-600 shadow-sm dark:text-red-400"
               >
                 {userLocation.error}
               </p>
